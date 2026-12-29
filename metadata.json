@@ -1,0 +1,6 @@
+{
+  "name": "CRB Draft Tracker",
+  "description": "Mobile-first Fantasy Premier League draft tracker covering 9 seasons of standings, gameweek scores, Manager of the Month medals, cup brackets, and all-time league records.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

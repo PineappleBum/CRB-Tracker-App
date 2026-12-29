@@ -1,0 +1,406 @@
+import { useEffect } from 'react';
+import { ArrowDown, ArrowUp, Pin, X } from 'lucide-react';
+import { ComputedSeason, ManagerSeasonStats, ordinal } from '../utils/calculations';
+import { MedalIcon, MotmCounts } from './MedalIcons';
+
+interface ManagerDetailSheetProps {
+  season: ComputedSeason;
+  manager: ManagerSeasonStats | null;
+  isPinned: boolean;
+  onTogglePin: (managerName: string) => void;
+  onClose: () => void;
+}
+
+function formatDiff(val: number | null): { text: string; colorClass: string } {
+  if (val === null) return { text: '—', colorClass: 'text-slate-500' };
+  if (val > 0) return { text: `+${val}`, colorClass: 'text-emerald-400' };
+  if (val < 0) return { text: `${val}`, colorClass: 'text-rose-400' };
+  return { text: '0', colorClass: 'text-slate-300' };
+}
+
+export function ManagerDetailSheet({
+  season,
+  manager,
+  isPinned,
+  onTogglePin,
+  onClose,
+}: ManagerDetailSheetProps) {
+  useEffect(() => {
+    if (!manager) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [manager, onClose]);
+
+  if (!manager) return null;
+
+  const playedGws = season.gameweeks.filter((g) => g.played);
+  const managerGwEntries = playedGws.map((g) => ({
+    gw: g.gw,
+    monthName: g.monthName,
+    entry: g.scores[manager.colIndex],
+    leagueAvg: g.avgScore ?? 0,
+  }));
+
+  const maxChartScore = Math.max(
+    60,
+    ...managerGwEntries.map((x) => x.entry.value ?? 0)
+  );
+  const overallAvg = manager.avgGw ?? 0;
+
+  const vsLast = formatDiff(manager.vsLastSeasonDiff);
+  const vsChamp = formatDiff(manager.vsChampDiff);
+
+  const rankColor =
+    manager.rank === 1
+      ? 'text-amber-400'
+      : manager.rank === 2
+      ? 'text-slate-200'
+      : manager.rank === 3
+      ? 'text-orange-400'
+      : 'text-emerald-400';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-black/70 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${manager.name} season breakdown`}
+    >
+      <div
+        className="w-full md:max-w-lg max-h-[88dvh] md:max-h-none md:h-dvh flex flex-col bg-[#11192B] border-t md:border-t-0 md:border-l border-slate-800 rounded-t-3xl md:rounded-none shadow-2xl animate-sheet-up overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Mobile grab bar */}
+        <div className="md:hidden pt-3 pb-1 flex justify-center">
+          <div className="w-10 h-1.5 rounded-full bg-slate-700" />
+        </div>
+
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-800/80 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2.5">
+              <span className={`font-display text-3xl font-bold leading-none ${rankColor}`}>
+                {ordinal(manager.rank)}
+              </span>
+              <h2 className="font-display text-3xl font-bold tracking-wide text-white truncate leading-none">
+                {manager.name}
+              </h2>
+            </div>
+            <p className="text-xs text-slate-400 mt-1.5 truncate">
+              {manager.teamName ? `${manager.teamName} · ` : ''}
+              {season.config.title}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onTogglePin(manager.name)}
+              aria-label={isPinned ? 'Unpin manager' : 'Pin manager to highlight'}
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                isPinned
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+              }`}
+              title={isPinned ? 'Pinned manager' : 'Pin your team'}
+            >
+              <Pin className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close manager details"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6 pb-safe">
+          {/* Core 4-stat summary grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-800/70 rounded-xl overflow-hidden border border-slate-800">
+            <div className="bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-400">Total Points</div>
+              <div className="font-mono-num text-2xl font-bold text-white mt-1">
+                {manager.totalPoints}
+              </div>
+            </div>
+            <div className="bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-400">Avg / GW</div>
+              <div className="font-mono-num text-2xl font-bold text-slate-100 mt-1">
+                {manager.avgGw !== null ? manager.avgGw.toFixed(2) : '—'}
+              </div>
+            </div>
+            <div className="bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-400">GW High / Low</div>
+              <div className="font-mono-num text-lg font-bold mt-1.5 flex items-center gap-2.5">
+                {season.config.type === 'full' ? (
+                  <>
+                    <span className="text-emerald-400 inline-flex items-center gap-0.5">
+                      <ArrowUp className="w-3.5 h-3.5" />
+                      {manager.gwHighs}
+                    </span>
+                    <span className="text-rose-400 inline-flex items-center gap-0.5">
+                      <ArrowDown className="w-3.5 h-3.5" />
+                      {manager.gwLows}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-slate-500 text-sm">Monthly only</span>
+                )}
+              </div>
+            </div>
+            <div className="bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-400">MoTM</div>
+              <div className="mt-2">
+                <MotmCounts
+                  golds={manager.golds}
+                  silvers={manager.silvers}
+                  bronzes={manager.bronzes}
+                  size={15}
+                  compact
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 26/27 Live Pace & Last-4 Form */}
+          {season.id === '2627' && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-200">
+                Form &amp; Season Pace (After GW {season.playedGws})
+              </h3>
+              <div className="grid grid-cols-3 gap-px bg-slate-800/70 rounded-xl overflow-hidden border border-slate-800">
+                <div className="bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-400">Last 4 GWs</div>
+                  <div className="font-mono-num text-xl font-bold text-white mt-1">
+                    {manager.formTotal ?? '—'}
+                  </div>
+                  <div className="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        manager.formTier === 'elite'
+                          ? 'bg-emerald-400'
+                          : manager.formTier === 'good'
+                          ? 'bg-lime-400'
+                          : manager.formTier === 'mid'
+                          ? 'bg-amber-400'
+                          : manager.formTier === 'poor'
+                          ? 'bg-orange-400'
+                          : 'bg-rose-400'
+                      }`}
+                      style={{ width: `${manager.formPct}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-400">vs Own 25/26</div>
+                  <div className={`font-mono-num text-xl font-bold mt-1 ${vsLast.colorClass}`}>
+                    {vsLast.text}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    {manager.vsLastSeasonDiff === null ? 'New in 26/27' : 'Same stage'}
+                  </div>
+                </div>
+                <div className="bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-400">vs 25/26 Champ</div>
+                  <div className={`font-mono-num text-xl font-bold mt-1 ${vsChamp.colorClass}`}>
+                    {vsChamp.text}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    Ali ({season.champSum2526AtStage ?? '—'})
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Gameweek Trend Chart (Full seasons) */}
+          {managerGwEntries.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-baseline justify-between">
+                <h3 className="text-sm font-semibold text-slate-200">
+                  Gameweek Scoring Trend
+                </h3>
+                <span className="text-xs text-slate-400 font-mono-num">
+                  Avg {overallAvg.toFixed(1)}
+                </span>
+              </div>
+              <div className="bg-[#152036] border border-slate-800 rounded-xl p-4">
+                <svg
+                  viewBox={`0 0 ${Math.max(managerGwEntries.length * 20, 280)} 110`}
+                  className="w-full h-28 overflow-visible"
+                  role="img"
+                  aria-label={`Gameweek score chart for ${manager.name}`}
+                >
+                  {/* Average dashed line */}
+                  {overallAvg > 0 && (
+                    <line
+                      x1="0"
+                      x2={Math.max(managerGwEntries.length * 20, 280)}
+                      y1={92 - (overallAvg / maxChartScore) * 80}
+                      y2={92 - (overallAvg / maxChartScore) * 80}
+                      stroke="#475569"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                  )}
+                  {managerGwEntries.map((item, idx) => {
+                    const val = item.entry.value ?? 0;
+                    const barHeight = Math.max(4, (val / maxChartScore) * 80);
+                    const totalW = Math.max(managerGwEntries.length * 20, 280);
+                    const slotW = totalW / managerGwEntries.length;
+                    const barW = Math.max(4, Math.min(12, slotW - 4));
+                    const x = idx * slotW + (slotW - barW) / 2;
+                    const y = 92 - barHeight;
+                    const fill = item.entry.isGwHigh
+                      ? '#34D399'
+                      : item.entry.isGwLow
+                      ? '#F87171'
+                      : '#475569';
+
+                    return (
+                      <g key={item.gw}>
+                        <rect
+                          x={x}
+                          y={y}
+                          width={barW}
+                          height={barHeight}
+                          rx={2}
+                          fill={fill}
+                        />
+                        {(idx === 0 ||
+                          idx === managerGwEntries.length - 1 ||
+                          (idx + 1) % Math.max(1, Math.ceil(managerGwEntries.length / 6)) === 0) && (
+                          <text
+                            x={x + barW / 2}
+                            y={107}
+                            textAnchor="middle"
+                            fontSize="9"
+                            fill="#94A3B8"
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {item.gw}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                  <span>Green = GW High · Red = GW Low</span>
+                  <span>Dashed = Season Avg</span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Monthly Totals */}
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-semibold text-slate-200">Monthly Totals</h3>
+            <div className="divide-y divide-slate-800/70 border border-slate-800 rounded-xl bg-[#152036] overflow-hidden">
+              {manager.monthlyScores
+                .filter((m) => m.score !== null)
+                .map((m) => (
+                  <div
+                    key={m.monthIdx}
+                    className="px-4 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <span className="text-sm font-medium text-slate-100">
+                        {m.monthName}
+                      </span>
+                      {m.startGw !== null && m.endGw !== null && (
+                        <span className="text-xs text-slate-400 ml-2 font-mono-num">
+                          GW {m.startGw}–{m.endGw}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {m.isSeasonHigh && (
+                        <span className="text-xs font-medium text-amber-300">
+                          Season Best
+                        </span>
+                      )}
+                      {m.isSeasonLow && (
+                        <span className="text-xs font-medium text-rose-400">
+                          Season Low
+                        </span>
+                      )}
+                      {m.medal && (
+                        <span className="inline-flex items-center">
+                          <MedalIcon tier={m.medal} size={18} />
+                        </span>
+                      )}
+                      <span className="font-mono-num text-sm font-bold text-white w-10 text-right">
+                        {m.score}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </section>
+
+          {/* Gameweek-by-Gameweek Log (Reverse chronological) */}
+          {managerGwEntries.length > 0 && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-200">
+                Gameweek Log (Latest First)
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {[...managerGwEntries].reverse().map((item) => (
+                  <div
+                    key={item.gw}
+                    className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between ${
+                      item.entry.isSeasonHigh
+                        ? 'bg-emerald-500/15 border-emerald-500/60'
+                        : item.entry.isSeasonLow
+                        ? 'bg-rose-500/15 border-rose-500/60'
+                        : 'bg-[#152036] border-slate-800/80'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-mono-num text-xs font-semibold text-slate-300">
+                        GW {item.gw}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{item.monthName}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {item.entry.isGwHigh && (
+                        <ArrowUp className="w-3.5 h-3.5 text-emerald-400" aria-label="GW High" />
+                      )}
+                      {item.entry.isGwLow && (
+                        <ArrowDown className="w-3.5 h-3.5 text-rose-400" aria-label="GW Low" />
+                      )}
+                      <span
+                        className={`font-mono-num text-base font-bold ${
+                          item.entry.isGwHigh
+                            ? 'text-emerald-300'
+                            : item.entry.isGwLow
+                            ? 'text-rose-300'
+                            : 'text-white'
+                        }`}
+                      >
+                        {item.entry.value ?? '—'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

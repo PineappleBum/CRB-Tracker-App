@@ -1,0 +1,135 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'richardscj@gmail.com'
+          || request.auth.token.email == 'RichardsCJ@gmail.com'
+        );
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidScore(val) {
+      return val is int && val >= 0 && val <= 300;
+    }
+
+    function isValidScoresList(scores) {
+      return scores is list
+        && scores.size() == 8
+        && isValidScore(scores[0])
+        && isValidScore(scores[1])
+        && isValidScore(scores[2])
+        && isValidScore(scores[3])
+        && isValidScore(scores[4])
+        && isValidScore(scores[5])
+        && isValidScore(scores[6])
+        && isValidScore(scores[7]);
+    }
+
+    function isValidGameweekId(gwId) {
+      return isValidId(gwId) && gwId.matches('^2627_gw_([1-9]|[12][0-9]|3[0-8])$');
+    }
+
+    // Validation Blueprint for GameweekEntry (strict keys, types, sizes, identity)
+    function isValidGameweek(data) {
+      return data.keys().hasAll(['seasonId', 'gw', 'scores', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['seasonId', 'gw', 'scores', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.seasonId is string
+        && data.seasonId.size() == 4
+        && data.seasonId.matches('^2627$')
+        && data.gw is int
+        && data.gw >= 1
+        && data.gw <= 38
+        && isValidScoresList(data.scores)
+        && data.visibility is string
+        && data.visibility.size() == 6
+        && data.visibility == 'public'
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    // Read restricted to self or verified admin; client writes strictly forbidden
+    match /admins/{adminUid} {
+      allow get: if isSignedIn()
+        && isValidId(adminUid)
+        && (request.auth.uid == adminUid || isVerifiedAdminEmail());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /gameweeks/{gwId} ---
+    // Public read-only view mode for live 26/27 season; verified admin-only writes
+    match /gameweeks/{gwId} {
+      allow get: if isValidGameweekId(gwId)
+        && (
+          resource == null
+          || (existing().visibility == 'public' && existing().seasonId == '2627')
+        );
+
+      allow list: if existing().visibility == 'public'
+        && existing().seasonId == '2627';
+
+      allow create: if isSignedIn()
+        && isValidGameweekId(gwId)
+        && isValidGameweek(incoming())
+        && gwId == '2627_gw_' + string(incoming().gw)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidGameweekId(gwId)
+        && isValidGameweek(incoming())
+        && gwId == '2627_gw_' + string(incoming().gw)
+        && incoming().seasonId == existing().seasonId
+        && incoming().gw == existing().gw
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['scores', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidGameweekId(gwId)
+        && isAdmin();
+    }
+  }
+}

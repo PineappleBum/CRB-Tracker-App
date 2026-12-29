@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "GameweekEntry": {
+      "title": "GameweekEntry",
+      "description": "A single gameweek's scores for the 8 managers in the live 26/27 season.",
+      "type": "object",
+      "properties": {
+        "seasonId": {
+          "type": "string",
+          "description": "Season identifier matching the live season.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^2627$"
+        },
+        "gw": {
+          "type": "integer",
+          "description": "Gameweek number from 1 to 38."
+        },
+        "scores": {
+          "type": "array",
+          "description": "Ordered 8-element integer list of manager scores (0-300) matching CRB, Max, Sant, Hoops, Nick, Noggo, Mitch, Ed."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Read visibility marker for public league standings.",
+          "enum": ["public"],
+          "minLength": 6,
+          "maxLength": 6
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Authenticated admin UID that created or updated this gameweek.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the gameweek entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the gameweek entry was last updated."
+        }
+      },
+      "required": [
+        "seasonId",
+        "gw",
+        "scores",
+        "visibility",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin marker document keyed by Firebase Auth UID (managed server-side only).",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Role label for the admin user.",
+          "enum": ["admin"],
+          "minLength": 5,
+          "maxLength": 5
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/gameweeks/{gwId}": {
+      "schema": { "$ref": "#/entities/GameweekEntry" },
+      "description": "Live 26/27 gameweek score documents (public read-only, admin-only write)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role lookup collection (read restricted to self/admin, client writes forbidden)."
+    }
+  }
+}

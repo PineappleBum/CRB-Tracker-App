@@ -1,0 +1,338 @@
+import { useEffect, useState } from 'react';
+import { Check, Star, Trophy } from 'lucide-react';
+import {
+  CUP_SEASONS,
+  CupCompetition,
+  CupSide,
+  CupTie,
+  SEASON_CONFIGS,
+  SeasonId,
+} from '../data/seasonsData';
+
+interface CupViewProps {
+  selectedSeason: SeasonId;
+  onJumpToSeason: (season: SeasonId) => void;
+}
+
+function getSideTotal(side: CupSide): number | null {
+  if (!side.legs) return null;
+  const played = side.legs.filter((v): v is number => v !== null && v !== undefined);
+  return played.length ? played.reduce((a, b) => a + b, 0) : null;
+}
+
+function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean }) {
+  const ta = getSideTotal(tie.a);
+  const tb = getSideTotal(tie.b);
+  const done =
+    Boolean(tie.a.legs && tie.b.legs) &&
+    !tie.a.legs?.includes(null) &&
+    !tie.b.legs?.includes(null) &&
+    ta !== null &&
+    tb !== null &&
+    ta !== tb;
+
+  const stateA = done ? (ta! > tb! ? 'won' : 'lost') : 'open';
+  const stateB = done ? (tb! > ta! ? 'won' : 'lost') : 'open';
+
+  const renderRow = (side: CupSide, state: 'won' | 'lost' | 'open', total: number | null) => {
+    if (side.placeholder) {
+      return (
+        <div className="px-4 py-3 flex items-center justify-between text-sm italic text-slate-500">
+          <span>{side.placeholder}</span>
+          <span className="font-mono-num">—</span>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`${
+          compact ? 'px-3.5 py-2.5' : 'px-4 py-3.5'
+        } flex items-center justify-between gap-3 ${
+          state === 'won' ? 'bg-emerald-500/[0.08]' : ''
+        }`}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`text-sm truncate ${
+                state === 'lost'
+                  ? 'text-slate-400 font-medium'
+                  : 'text-white font-semibold'
+              }`}
+              title={side.team}
+            >
+              {side.team}
+            </span>
+            {side.star && (
+              <Star
+                className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0"
+                aria-label="Seeded"
+              />
+            )}
+            {state === 'won' && (
+              <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-label="Winner" />
+            )}
+          </div>
+          {side.mgr && (
+            <div className="text-xs text-slate-400 truncate mt-0.5">{side.mgr}</div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0 font-mono-num">
+          {side.legs && (
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              {side.legs.map((leg, i) => (
+                <span key={i} className="w-6 text-right">
+                  {leg === null || leg === undefined ? '–' : leg}
+                </span>
+              ))}
+            </div>
+          )}
+          <div
+            className={`min-w-[40px] text-right text-base font-bold ${
+              state === 'won'
+                ? 'text-emerald-400'
+                : state === 'lost'
+                ? 'text-slate-500'
+                : 'text-white'
+            }`}
+          >
+            {total !== null ? total : '—'}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="bg-[#131C2E] border border-slate-800/90 rounded-xl overflow-hidden divide-y divide-slate-800/80">
+      {renderRow(tie.a, stateA, ta)}
+      {renderRow(tie.b, stateB, tb)}
+      {tie.note && (
+        <div className="px-4 py-2 text-xs text-slate-400 bg-[#0F1728]">{tie.note}</div>
+      )}
+    </div>
+  );
+}
+
+function CompetitionBracket({
+  name,
+  competition,
+}: {
+  name: string;
+  competition: CupCompetition;
+}) {
+  const rounds = competition.rounds ?? [];
+  const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(
+    Math.max(0, rounds.length - 1)
+  );
+
+  useEffect(() => {
+    setSelectedRoundIdx(Math.max(0, rounds.length - 1));
+  }, [name, rounds.length]);
+
+  const activeRound = rounds[selectedRoundIdx];
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="font-display text-3xl font-bold text-white leading-none">{name}</h2>
+        {competition.subtitle && (
+          <p className="text-sm text-slate-400 leading-relaxed">{competition.subtitle}</p>
+        )}
+      </div>
+
+      {rounds.length === 0 ? (
+        <div className="bg-[#131C2E] border border-slate-800/80 rounded-2xl p-8 text-center">
+          <Trophy className="w-8 h-8 text-slate-600 mx-auto mb-3" />
+          <div className="text-base font-semibold text-slate-200">Fixtures Not Started Yet</div>
+          <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+            Bracket ties will appear here once this competition kicks off in the season schedule.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Mobile & Tablet Round Stepper (< lg) */}
+          <div className="lg:hidden space-y-4">
+            <div
+              className="flex items-center gap-1 p-1 rounded-xl bg-[#131C2E] border border-slate-800 overflow-x-auto no-scrollbar"
+              role="tablist"
+              aria-label={`${name} rounds`}
+            >
+              {rounds.map((r, idx) => {
+                const active = idx === selectedRoundIdx;
+                return (
+                  <button
+                    key={r.name}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedRoundIdx(idx)}
+                    className={`flex-1 min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                      active
+                        ? 'bg-emerald-500 text-slate-950 font-bold'
+                        : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    {r.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeRound && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+                  <span className="font-semibold text-slate-200">{activeRound.name}</span>
+                  <span className="font-mono-num">{activeRound.gws} · Leg 1 · Leg 2 · Agg</span>
+                </div>
+                <div className="space-y-3">
+                  {activeRound.ties.map((tie, idx) => (
+                    <MatchCard key={idx} tie={tie} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Connected Bracket Tree (>= lg) */}
+          <div className="hidden lg:block overflow-x-auto pb-2">
+            <div
+              className="grid gap-x-8 items-stretch min-w-[920px]"
+              style={{
+                gridTemplateColumns: `repeat(${rounds.length}, minmax(280px, 1fr))`,
+              }}
+            >
+              {rounds.map((round, rIdx) => (
+                <div key={round.name} className="flex flex-col">
+                  <div className="mb-4 pb-2 border-b border-slate-800 flex items-baseline justify-between">
+                    <span className="font-display text-xl font-bold text-white">
+                      {round.name}
+                    </span>
+                    <span className="font-mono-num text-xs text-slate-400">{round.gws}</span>
+                  </div>
+
+                  <div className="flex-1 flex flex-col justify-around gap-4">
+                    {round.ties.map((tie, tIdx) => (
+                      <div key={tIdx} className="relative">
+                        <MatchCard tie={tie} compact />
+                        {/* Subtle connector hint between rounds */}
+                        {rIdx < rounds.length - 1 && (
+                          <div
+                            aria-hidden="true"
+                            className="hidden lg:block absolute top-1/2 -right-8 w-8 h-px bg-slate-700/80"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400 pt-1">
+            <span className="text-emerald-400 font-medium">✓ Won tie</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+              Starred team
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Scores shown as Leg 1, Leg 2, Aggregate</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function CupView({ selectedSeason, onJumpToSeason }: CupViewProps) {
+  const seasonCups = CUP_SEASONS[selectedSeason];
+  const compNames = seasonCups ? Object.keys(seasonCups) : [];
+  const [activeComp, setActiveComp] = useState<string>(compNames[0] ?? '');
+
+  useEffect(() => {
+    const names = seasonCups ? Object.keys(seasonCups) : [];
+    setActiveComp(names[0] ?? '');
+  }, [selectedSeason, seasonCups]);
+
+  if (!seasonCups || compNames.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-display text-4xl font-bold tracking-wide text-white leading-none">
+            Cup Competitions
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-400 mt-1.5">
+            {SEASON_CONFIGS[selectedSeason].title}
+          </p>
+        </div>
+
+        <div className="bg-[#131C2E] border border-slate-800/80 rounded-2xl p-8 sm:p-10 text-center max-w-xl mx-auto">
+          <Trophy className="w-10 h-10 text-slate-600 mx-auto mb-3" />
+          <h2 className="text-lg font-semibold text-white">
+            No Cup Brackets Recorded for {SEASON_CONFIGS[selectedSeason].shortLabel}
+          </h2>
+          <p className="text-sm text-slate-400 mt-2">
+            Cup tracking (League Cup, FA Cup, and Champions League) starts with the 26/27 season.
+          </p>
+          <button
+            type="button"
+            onClick={() => onJumpToSeason('2627')}
+            className="mt-5 min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-sm font-semibold hover:bg-emerald-400 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+          >
+            View 26/27 Cup Brackets
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currentComp = seasonCups[activeComp] ?? seasonCups[compNames[0]];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-4xl font-bold tracking-wide text-white leading-none">
+            Cup Competitions
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-400 mt-1.5">
+            {SEASON_CONFIGS[selectedSeason].title} · Knockout &amp; group tournaments
+          </p>
+        </div>
+
+        {/* Competition Selector */}
+        <div
+          className="flex items-center gap-1 p-1 rounded-xl bg-[#131C2E] border border-slate-800 overflow-x-auto no-scrollbar self-start sm:self-auto max-w-full"
+          role="tablist"
+          aria-label="Cup competition"
+        >
+          {compNames.map((name) => {
+            const active = name === activeComp;
+            return (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveComp(name)}
+                className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                  active ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {currentComp && (
+        <CompetitionBracket name={activeComp || compNames[0]} competition={currentComp} />
+      )}
+    </div>
+  );
+}
