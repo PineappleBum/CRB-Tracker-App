@@ -135,6 +135,7 @@ export default function App() {
   const [autoSynced2627, setAutoSynced2627] = useState<{
     updatedAtMs: number;
     gameweeks: Record<number, number[]>;
+    transactions: number[] | null;
   } | null>(null);
   const [cloudCupsBySeason, setCloudCupsBySeason] = useState<
     Record<string, Partial<Record<EditableCupKey, CupBracketRecord>>>
@@ -273,10 +274,20 @@ export default function App() {
           }
         }
 
+        const parsedTransactions =
+          Array.isArray(json?.transactions) &&
+          json.transactions.length === 8 &&
+          json.transactions.every(
+            (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0
+          )
+            ? (json.transactions as number[])
+            : null;
+
         if (!cancelled && Object.keys(parsed).length > 0) {
           setAutoSynced2627({
             updatedAtMs: Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now(),
             gameweeks: parsed,
+            transactions: parsedTransactions,
           });
         }
       } catch {
@@ -851,6 +862,9 @@ export default function App() {
       <ManagerDetailSheet
         season={season}
         manager={activeManager}
+        seasonTransactions={
+          effectiveSeasonId === '2627' ? autoSynced2627?.transactions ?? null : null
+        }
         isPinned={activeManager !== null && pinnedManager === activeManager.name}
         onTogglePin={handleTogglePin}
         onClose={() => setSelectedManagerCol(null)}

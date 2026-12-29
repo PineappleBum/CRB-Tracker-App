@@ -101,24 +101,30 @@ async function main() {
     throw new Error(`Could not match manager column "${col.label}" (entry ${col.entryId})`);
   });
 
-  console.log(`Fetching GW history for ${resolvedColumns.length} managers...`);
+  console.log(`Fetching GW history & transactions for ${resolvedColumns.length} managers...`);
   const histories = await Promise.all(
     resolvedColumns.map(async ({ col, entry }) => {
-      const data = await fetchJson(
-        `https://draft.premierleague.com/api/entry/${entry.entry_id}/history`
-      );
+      const [histData, pubData] = await Promise.all([
+        fetchJson(`https://draft.premierleague.com/api/entry/${entry.entry_id}/history`),
+        fetchJson(`https://draft.premierleague.com/api/entry/${entry.entry_id}/public`),
+      ]);
       const byGw = new Map();
-      if (Array.isArray(data?.history)) {
-        for (const item of data.history) {
+      if (Array.isArray(histData?.history)) {
+        for (const item of histData.history) {
           if (typeof item?.event === 'number' && typeof item?.points === 'number') {
             byGw.set(item.event, Math.round(item.points));
           }
         }
       }
+      const transactionsTotal =
+        typeof pubData?.entry?.transactions_total === 'number'
+          ? Math.max(0, Math.round(pubData.entry.transactions_total))
+          : 0;
       return {
         colIndex: col.colIndex,
         entryId: entry.entry_id,
         leagueEntryId: entry.id,
+        transactionsTotal,
         byGw,
       };
     })
@@ -175,6 +181,7 @@ async function main() {
     currentEventFinished,
     latestSyncedGw,
     managers: MANAGER_COLUMNS.map((c) => c.label),
+    transactions: histories.map((h) => h.transactionsTotal),
     gameweeks,
   };
 

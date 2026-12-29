@@ -6,6 +6,7 @@ import { MedalIcon, MotmCounts } from './MedalIcons';
 interface ManagerDetailSheetProps {
   season: ComputedSeason;
   manager: ManagerSeasonStats | null;
+  seasonTransactions?: number[] | null;
   isPinned: boolean;
   onTogglePin: (managerName: string) => void;
   onClose: () => void;
@@ -21,6 +22,7 @@ function formatDiff(val: number | null): { text: string; colorClass: string } {
 export function ManagerDetailSheet({
   season,
   manager,
+  seasonTransactions = null,
   isPinned,
   onTogglePin,
   onClose,
@@ -56,6 +58,27 @@ export function ManagerDetailSheet({
 
   const vsLast = formatDiff(manager.vsLastSeasonDiff);
   const vsChamp = formatDiff(manager.vsChampDiff);
+
+  const managerTransactions =
+    seasonTransactions && typeof seasonTransactions[manager.colIndex] === 'number'
+      ? seasonTransactions[manager.colIndex]
+      : null;
+
+  let transactionSubtitle = '';
+  if (managerTransactions !== null && seasonTransactions) {
+    const higherCount = seasonTransactions.filter((t) => t > managerTransactions).length;
+    const maxTx = Math.max(...seasonTransactions);
+    const minTx = Math.min(...seasonTransactions);
+    const rankLabel =
+      managerTransactions === maxTx
+        ? 'Most active'
+        : managerTransactions === minTx
+        ? 'Fewest'
+        : `${ordinal(higherCount + 1)} most`;
+    const perGw =
+      season.playedGws > 0 ? `${(managerTransactions / season.playedGws).toFixed(1)}/GW` : '';
+    transactionSubtitle = perGw ? `${perGw} · ${rankLabel}` : rankLabel;
+  }
 
   const rankColor =
     manager.rank === 1
@@ -180,7 +203,11 @@ export function ManagerDetailSheet({
               <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                 Form &amp; Season Pace (After GW {season.playedGws})
               </h3>
-              <div className="grid grid-cols-3 gap-px bg-slate-200 dark:bg-slate-800/70 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+              <div
+                className={`grid gap-px bg-slate-200 dark:bg-slate-800/70 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 ${
+                  managerTransactions !== null ? 'grid-cols-2' : 'grid-cols-3'
+                }`}
+              >
                 <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
                   <div className="text-xs text-slate-500 dark:text-slate-400">Last 4 GWs</div>
                   <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
@@ -221,6 +248,17 @@ export function ManagerDetailSheet({
                     Ali ({season.champSum2526AtStage ?? '—'})
                   </div>
                 </div>
+                {managerTransactions !== null && (
+                  <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">Transactions</div>
+                    <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
+                      {managerTransactions}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                      {transactionSubtitle}
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
           )}

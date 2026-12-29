@@ -3,7 +3,7 @@
   "leagueId": 25486,
   "leagueName": "No Ali's Club",
   "teamId": 135573,
-  "updatedAt": "2026-12-29T21:39:59.295Z",
+  "updatedAt": "2026-12-29T21:49:34.638Z",
   "currentEvent": 18,
   "currentEventFinished": false,
   "latestSyncedGw": 17,
@@ -16,6 +16,16 @@
     "Team Nog",
     "Aston Thrillerus",
     "Wales"
+  ],
+  "transactions": [
+    18,
+    33,
+    36,
+    13,
+    37,
+    11,
+    30,
+    7
   ],
   "gameweeks": {
     "1": [
