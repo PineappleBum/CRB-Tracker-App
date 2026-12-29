@@ -57,21 +57,72 @@ service cloud.firestore {
         && isValidScore(scores[7]);
     }
 
-    function isValidGameweekId(gwId) {
-      return isValidId(gwId) && gwId.matches('^2627_gw_([1-9]|[12][0-9]|3[0-8])$');
+    function isValidSeasonId(seasonId) {
+      return isValidId(seasonId) && seasonId.matches('^[0-9]{4}$');
     }
 
-    // Validation Blueprint for GameweekEntry (strict keys, types, sizes, identity)
+    function isValidGameweekId(gwId) {
+      return isValidId(gwId) && gwId.matches('^[0-9]{4}_gw_([1-9]|[12][0-9]|3[0-8])$');
+    }
+
+    function isValidGwScoresCsv(val) {
+      return val is string
+        && val.size() >= 7
+        && val.size() <= 64
+        && val.matches('^([0-9]|[1-9][0-9]|[12][0-9]{2}|300)(,([0-9]|[1-9][0-9]|[12][0-9]{2}|300)){3,15}$');
+    }
+
+    // Validation Blueprint for GameweekEntry (supports legacy 8-element scores list AND multi-size scoresCsv)
     function isValidGameweek(data) {
-      return data.keys().hasAll(['seasonId', 'gw', 'scores', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['seasonId', 'gw', 'scores', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['seasonId', 'gw', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['seasonId', 'gw', 'scores', 'scoresCsv', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'])
+        && (
+          ('scores' in data && !('scoresCsv' in data) && isValidScoresList(data.scores))
+          || ('scoresCsv' in data && !('scores' in data) && isValidGwScoresCsv(data.scoresCsv))
+        )
         && data.seasonId is string
         && data.seasonId.size() == 4
-        && data.seasonId.matches('^2627$')
+        && data.seasonId.matches('^[0-9]{4}$')
         && data.gw is int
         && data.gw >= 1
         && data.gw <= 38
-        && isValidScoresList(data.scores)
+        && data.visibility is string
+        && data.visibility.size() == 6
+        && data.visibility == 'public'
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Season Config Validation Primitives ---
+    function isValidSeasonConfig(data) {
+      return data.keys().hasAll([
+          'seasonId', 'shortLabel', 'title', 'rosterJson', 'boundariesCsv',
+          'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonId', 'shortLabel', 'title', 'rosterJson', 'boundariesCsv',
+          'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.seasonId is string
+        && data.seasonId.size() == 4
+        && data.seasonId.matches('^[0-9]{4}$')
+        && data.shortLabel is string
+        && data.shortLabel.size() >= 3
+        && data.shortLabel.size() <= 10
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.rosterJson is string
+        && data.rosterJson.size() >= 2
+        && data.rosterJson.size() <= 2000
+        && data.boundariesCsv is string
+        && data.boundariesCsv.size() >= 1
+        && data.boundariesCsv.size() <= 40
+        && data.boundariesCsv.matches('^([1-9]|[12][0-9]|3[0-8])(,([1-9]|[12][0-9]|3[0-8])){0,11}$')
         && data.visibility is string
         && data.visibility.size() == 6
         && data.visibility == 'public'
@@ -85,7 +136,7 @@ service cloud.firestore {
 
     // --- Cup Bracket Validation Primitives ---
     function isValidCupId(cupId) {
-      return isValidId(cupId) && cupId.matches('^2627_(league_cup|fa_cup)$');
+      return isValidId(cupId) && cupId.matches('^[0-9]{4}_(league_cup|fa_cup)$');
     }
 
     function isValidTeamSlot(val) {
@@ -129,7 +180,7 @@ service cloud.firestore {
         ])
         && data.seasonId is string
         && data.seasonId.size() == 4
-        && data.seasonId.matches('^2627$')
+        && data.seasonId.matches('^[0-9]{4}$')
         && data.cupKey is string
         && data.legsPerRound is int
         && (
@@ -160,22 +211,50 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // --- Collection: /seasons/{seasonId} ---
+    // Public read-only view mode for custom seasons; verified admin-only writes
+    match /seasons/{seasonId} {
+      allow get: if isValidSeasonId(seasonId)
+        && (resource == null || existing().visibility == 'public');
+
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isValidSeasonConfig(incoming())
+        && seasonId == incoming().seasonId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isValidSeasonConfig(incoming())
+        && seasonId == incoming().seasonId
+        && incoming().seasonId == existing().seasonId
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shortLabel', 'title', 'rosterJson', 'boundariesCsv', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isAdmin();
+    }
+
     // --- Collection: /gameweeks/{gwId} ---
-    // Public read-only view mode for live 26/27 season; verified admin-only writes
+    // Public read-only view mode for live seasons; verified admin-only writes
     match /gameweeks/{gwId} {
       allow get: if isValidGameweekId(gwId)
-        && (
-          resource == null
-          || (existing().visibility == 'public' && existing().seasonId == '2627')
-        );
+        && (resource == null || existing().visibility == 'public');
 
-      allow list: if existing().visibility == 'public'
-        && existing().seasonId == '2627';
+      allow list: if existing().visibility == 'public';
 
       allow create: if isSignedIn()
         && isValidGameweekId(gwId)
         && isValidGameweek(incoming())
-        && gwId == '2627_gw_' + string(incoming().gw)
+        && gwId == incoming().seasonId + '_gw_' + string(incoming().gw)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isAdmin();
@@ -183,13 +262,13 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidGameweekId(gwId)
         && isValidGameweek(incoming())
-        && gwId == '2627_gw_' + string(incoming().gw)
+        && gwId == incoming().seasonId + '_gw_' + string(incoming().gw)
         && incoming().seasonId == existing().seasonId
         && incoming().gw == existing().gw
         && incoming().visibility == existing().visibility
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['scores', 'updatedBy', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['scores', 'scoresCsv', 'updatedBy', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isSignedIn()
@@ -198,21 +277,17 @@ service cloud.firestore {
     }
 
     // --- Collection: /cups/{cupId} ---
-    // Public read-only view mode for live 26/27 cups; verified admin-only writes
+    // Public read-only view mode for live cups; verified admin-only writes
     match /cups/{cupId} {
       allow get: if isValidCupId(cupId)
-        && (
-          resource == null
-          || (existing().visibility == 'public' && existing().seasonId == '2627')
-        );
+        && (resource == null || existing().visibility == 'public');
 
-      allow list: if existing().visibility == 'public'
-        && existing().seasonId == '2627';
+      allow list: if existing().visibility == 'public';
 
       allow create: if isSignedIn()
         && isValidCupId(cupId)
         && isValidCupBracket(incoming())
-        && cupId == '2627_' + incoming().cupKey
+        && cupId == incoming().seasonId + '_' + incoming().cupKey
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isAdmin();
@@ -220,7 +295,7 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidCupId(cupId)
         && isValidCupBracket(incoming())
-        && cupId == '2627_' + incoming().cupKey
+        && cupId == incoming().seasonId + '_' + incoming().cupKey
         && incoming().seasonId == existing().seasonId
         && incoming().cupKey == existing().cupKey
         && incoming().legsPerRound == existing().legsPerRound

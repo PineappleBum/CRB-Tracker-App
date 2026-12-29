@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Check, Pencil, Star, Trophy } from 'lucide-react';
-import {
-  CupCompetition,
-  CupSide,
-  CupTie,
-  SEASON_CONFIGS,
-  SeasonId,
-} from '../data/seasonsData';
+import { CupCompetition, CupSide, CupTie, SeasonId } from '../data/seasonsData';
+import { ComputedSeason } from '../utils/calculations';
 import { CUP_NAME_TO_KEY, EditableCupKey } from '../utils/cupBrackets';
 
 interface CupViewProps {
-  selectedSeason: SeasonId;
+  season: ComputedSeason;
   seasonCups?: Record<string, CupCompetition>;
   isAdmin: boolean;
   notice?: string | null;
@@ -326,7 +321,7 @@ function CompetitionBracket({
 }
 
 export function CupView({
-  selectedSeason,
+  season,
   seasonCups,
   isAdmin,
   notice,
@@ -339,7 +334,7 @@ export function CupView({
   useEffect(() => {
     const names = seasonCups ? Object.keys(seasonCups) : [];
     setActiveComp((prev) => (prev && names.includes(prev) ? prev : names[0] ?? ''));
-  }, [selectedSeason, seasonCups]);
+  }, [season.id, seasonCups]);
 
   if (!seasonCups || compNames.length === 0) {
     return (
@@ -349,14 +344,14 @@ export function CupView({
             Cup Competitions
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-            {SEASON_CONFIGS[selectedSeason].title}
+            {season.config.title}
           </p>
         </div>
 
         <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl p-8 sm:p-10 text-center max-w-xl mx-auto shadow-xs dark:shadow-none">
           <Trophy className="w-10 h-10 text-slate-400 dark:text-slate-600 mx-auto mb-3" />
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-            No Cup Brackets Recorded for {SEASON_CONFIGS[selectedSeason].shortLabel}
+            No Cup Brackets Recorded for {season.config.shortLabel}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
             Cup tracking (League Cup, FA Cup, and Champions League) starts with the 26/27 season.
@@ -375,8 +370,10 @@ export function CupView({
 
   const activeName = activeComp || compNames[0];
   const currentComp = seasonCups[activeName] ?? seasonCups[compNames[0]];
-  const editableKey: EditableCupKey | undefined =
-    selectedSeason === '2627' ? CUP_NAME_TO_KEY[activeName] : undefined;
+  const canEditSeasonCups = season.id === '2627' || Boolean(season.config.isCustom);
+  const editableKey: EditableCupKey | undefined = canEditSeasonCups
+    ? CUP_NAME_TO_KEY[activeName]
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -386,7 +383,7 @@ export function CupView({
             Cup Competitions
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-            {SEASON_CONFIGS[selectedSeason].title} · Knockout &amp; group tournaments
+            {season.config.title} · Knockout &amp; group tournaments
           </p>
         </div>
 

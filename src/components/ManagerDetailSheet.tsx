@@ -225,6 +225,68 @@ export function ManagerDetailSheet({
             </section>
           )}
 
+          {/* Consistency, Streaks & Season Projection (Full seasons) */}
+          {season.config.type === 'full' && manager.gwCount > 0 && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Consistency &amp; Streaks
+              </h3>
+              <div className="grid grid-cols-3 gap-px bg-slate-200 dark:bg-slate-800/70 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+                <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">vs League Avg</div>
+                  <div
+                    className={`font-mono-num text-lg font-bold mt-1 ${
+                      manager.currentAboveAvgStreak > 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : manager.currentAboveAvgStreak < 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {manager.currentAboveAvgStreak > 0
+                      ? `+${manager.currentAboveAvgStreak} GW`
+                      : manager.currentAboveAvgStreak < 0
+                      ? `${manager.currentAboveAvgStreak} GW`
+                      : '0'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                    {manager.aboveAvgCount}/{manager.gwCount} above · Best {manager.bestAboveAvgStreak}
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Consistency</div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white mt-1.5 leading-tight">
+                    {manager.consistencyLabel ?? '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                    {manager.stdDev !== null ? `±${manager.stdDev.toFixed(1)} pts` : 'Need 2+ GWs'}
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {manager.projectedTotal !== null ? 'Projected (38)' : 'Score Range'}
+                  </div>
+                  <div className="font-mono-num text-lg font-bold text-slate-900 dark:text-white mt-1">
+                    {manager.projectedTotal !== null
+                      ? manager.projectedTotal.toLocaleString()
+                      : manager.bestGw && manager.worstGw
+                      ? `${manager.worstGw.score}–${manager.bestGw.score}`
+                      : '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                    {manager.projectedTotal !== null && manager.bestGw && manager.worstGw
+                      ? `Range ${manager.worstGw.score}–${manager.bestGw.score}`
+                      : manager.bestGw
+                      ? `Best GW ${manager.bestGw.gw}`
+                      : '—'}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Gameweek Trend Chart (Full seasons) */}
           {managerGwEntries.length > 0 && (
             <section className="space-y-2.5">

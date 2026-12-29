@@ -7,9 +7,10 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { AlertCircle, Check, RotateCcw, Trophy, X } from 'lucide-react';
+import { AlertCircle, Check, Download, RotateCcw, Trophy, X } from 'lucide-react';
 import { normalizeName } from '../data/seasonsData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
+import { ComputedSeason } from '../utils/calculations';
 import {
   BYE_TEAM,
   CUP_KEY_TO_NAME,
@@ -21,10 +22,12 @@ import {
   getScoreSlotIndex,
   getSeasonTeamOptions,
   isByeTeam,
+  lookupTeamGwScore,
 } from '../utils/cupBrackets';
 
 interface CupBracketEditorSheetProps {
   open: boolean;
+  season: ComputedSeason;
   cupKey: EditableCupKey | null;
   cloudCups: Partial<Record<EditableCupKey, CupBracketRecord>>;
   onSaved?: (message: string) => void;
@@ -45,6 +48,7 @@ function logFirestorePermissionError(
 
 export function CupBracketEditorSheet({
   open,
+  season,
   cupKey,
   cloudCups,
   onSaved,
@@ -52,13 +56,20 @@ export function CupBracketEditorSheet({
 }: CupBracketEditorSheetProps) {
   const [draft, setDraft] = useState<CupBracketRecord | null>(null);
   const [activeRound, setActiveRound] = useState<0 | 1 | 2>(0);
+  const [pullLeg1Gw, setPullLeg1Gw] = useState<number>(9);
+  const [pullLeg2Gw, setPullLeg2Gw] = useState<number>(10);
+  const [pullStatus, setPullStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
-  const teamOptions = useMemo(() => getSeasonTeamOptions('2627'), []);
+  const teamOptions = useMemo(() => getSeasonTeamOptions(season), [season]);
+  const playedGwSet = useMemo(
+    () => new Set(season.gameweeks.filter((g) => g.played).map((g) => g.gw)),
+    [season.gameweeks]
+  );
 
   // Keep latest cloudCups in a ref so live snapshots never wipe an in-progress draft
   const cloudCupsRef = useRef(cloudCups);
@@ -66,9 +77,10 @@ export function CupBracketEditorSheet({
 
   useEffect(() => {
     if (!open || !cupKey) return;
-    const source = cloudCupsRef.current[cupKey] ?? getBaselineCupBracket(cupKey);
+    const source = cloudCupsRef.current[cupKey] ?? getBaselineCupBracket(season.id, cupKey);
     setDraft({
       ...source,
+      seasonId: season.id,
       qfTeams: [...source.qfTeams],
       scores: [...source.scores],
       tieBreakers: [...source.tieBreakers],
@@ -77,7 +89,17 @@ export function CupBracketEditorSheet({
     setConfirmReset(false);
     setErrorMsg(null);
     setSavedMsg(null);
-  }, [open, cupKey]);
+    setPullStatus(null);
+  }, [open, cupKey, season.id]);
+
+  // Sync default GW dropdowns when active round or cup changes
+  useEffect(() => {
+    if (!cupKey) return;
+    const [g1, g2] = CUP_ROUND_META[cupKey].defaultRoundGws[activeRound];
+    setPullLeg1Gw(g1);
+    setPullLeg2Gw(g2);
+    setPullStatus(null);
+  }, [cupKey, activeRound]);
 
   useEffect(() => {
     if (!open) return;
@@ -109,6 +131,13 @@ export function CupBracketEditorSheet({
   const sfCompletedCount = computedTies.slice(4, 6).filter((t) => t.winnerTeam).length;
   const finalWinner = computedTies[6]?.winnerTeam ?? null;
 
+  const resolveMgrShort = (team: string): string => {
+    const found = teamOptions.find(
+      (opt) => opt.team.toLowerCase() === team.toLowerCase()
+    );
+    return found ? found.manager : normalizeName(team);
+  };
+
   const updateQfTeam = (slotIndex: number, nextTeam: string) => {
     setDraft((prev) => {
       if (!prev) return prev;
@@ -118,6 +147,7 @@ export function CupBracketEditorSheet({
     });
     setErrorMsg(null);
     setSavedMsg(null);
+    setPullStatus(null);
   };
 
   const updateScore = (
@@ -151,6 +181,49 @@ export function CupBracketEditorSheet({
     setSavedMsg(null);
   };
 
+  const handlePullFromGw = () => {
+    let filledCount = 0;
+    const nextScores = [...draft.scores];
+
+    roundTies.forEach((tie) => {
+      if (tie.isByeTie) return;
+      const sides: { sideIdx: 0 | 1; team: string }[] = [
+        { sideIdx: 0, team: tie.sideATeam },
+        { sideIdx: 1, team: tie.sideBTeam },
+      ];
+
+      sides.forEach(({ sideIdx, team }) => {
+        if (!team || isByeTeam(team)) return;
+        const s1 = lookupTeamGwScore(season, team, pullLeg1Gw);
+        if (s1 !== null) {
+          nextScores[getScoreSlotIndex(tie.tieIndex, sideIdx, 0)] = Math.min(300, s1);
+          filledCount += 1;
+        }
+        if (isTwoLegged) {
+          const s2 = lookupTeamGwScore(season, team, pullLeg2Gw);
+          if (s2 !== null) {
+            nextScores[getScoreSlotIndex(tie.tieIndex, sideIdx, 1)] = Math.min(300, s2);
+            filledCount += 1;
+          }
+        }
+      });
+    });
+
+    if (filledCount === 0) {
+      const gwDesc = isTwoLegged ? `GW ${pullLeg1Gw} / ${pullLeg2Gw}` : `GW ${pullLeg1Gw}`;
+      setPullStatus(
+        `No saved scores found for ${gwDesc} (enter GW scores & select teams first).`
+      );
+      return;
+    }
+
+    setDraft((prev) => (prev ? { ...prev, scores: nextScores } : prev));
+    const gwDesc = isTwoLegged ? `GW ${pullLeg1Gw} & ${pullLeg2Gw}` : `GW ${pullLeg1Gw}`;
+    setPullStatus(`Pulled ${filledCount} scores from ${gwDesc}. Review & Save when ready.`);
+    setErrorMsg(null);
+    setSavedMsg(null);
+  };
+
   const handleSave = async () => {
     setErrorMsg(null);
     setSavedMsg(null);
@@ -161,7 +234,6 @@ export function CupBracketEditorSheet({
       return;
     }
 
-    // Defensive payload sanitization matching firebase-blueprint.json & firestore.rules
     const cleanTeams = Array.from({ length: 8 }, (_, i) =>
       String(draft.qfTeams[i] ?? '').trim().slice(0, 60)
     );
@@ -179,7 +251,7 @@ export function CupBracketEditorSheet({
     const tieBreakersCsv = cleanTieBreakers.join(',');
 
     const legsPerRound: 1 | 2 = cupKey === 'league_cup' ? 2 : 1;
-    const docId = `2627_${cupKey}`;
+    const docId = `${season.id}_${cupKey}`;
     const docPath = `cups/${docId}`;
     const ref = doc(db, 'cups', docId);
 
@@ -199,7 +271,7 @@ export function CupBracketEditorSheet({
       } else {
         opType = OperationType.CREATE;
         await setDoc(ref, {
-          seasonId: '2627',
+          seasonId: season.id,
           cupKey,
           legsPerRound,
           qfTeams: cleanTeams,
@@ -232,7 +304,7 @@ export function CupBracketEditorSheet({
       setConfirmReset(true);
       return;
     }
-    const docId = `2627_${cupKey}`;
+    const docId = `${season.id}_${cupKey}`;
     const docPath = `cups/${docId}`;
     setResetting(true);
     setErrorMsg(null);
@@ -241,10 +313,10 @@ export function CupBracketEditorSheet({
       await deleteDoc(doc(db, 'cups', docId));
       setConfirmReset(false);
       const resetText =
-        cupKey === 'league_cup'
+        season.id === '2627' && cupKey === 'league_cup'
           ? 'League Cup reset to original baseline bracket.'
-          : 'FA Cup bracket cleared.';
-      const baseline = getBaselineCupBracket(cupKey);
+          : `${compName} bracket cleared.`;
+      const baseline = getBaselineCupBracket(season.id, cupKey);
       setDraft({
         ...baseline,
         qfTeams: [...baseline.qfTeams],
@@ -277,6 +349,8 @@ export function CupBracketEditorSheet({
     return `${compName} Champion`;
   };
 
+  const gwOptions = Array.from({ length: 38 }, (_, i) => i + 1);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
@@ -298,7 +372,7 @@ export function CupBracketEditorSheet({
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-white leading-none">
-              Edit {compName}
+              Edit {compName} ({season.config.shortLabel})
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {isTwoLegged
@@ -317,8 +391,8 @@ export function CupBracketEditorSheet({
           </button>
         </div>
 
-        {/* Round Stepper Tabs */}
-        <div className="px-5 py-2.5 bg-slate-50 dark:bg-[#0E1627] border-b border-slate-200 dark:border-slate-800/70">
+        {/* Round Stepper Tabs + Pull GW Scores Bar */}
+        <div className="px-5 py-2.5 bg-slate-50 dark:bg-[#0E1627] border-b border-slate-200 dark:border-slate-800/70 space-y-2.5">
           <div
             className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-[#152036]"
             role="tablist"
@@ -347,16 +421,72 @@ export function CupBracketEditorSheet({
               );
             })}
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
-            <span>
-              {activeRound === 0
-                ? 'Select teams in bracket positions and enter scores'
-                : 'Teams populate automatically from previous round winners'}
-            </span>
-            <span className="font-mono-num font-semibold shrink-0 ml-2">
-              {meta.roundGws[activeRound]}
-            </span>
+
+          {/* Pull Scores from Gameweeks Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center flex-wrap gap-2 text-xs">
+              <span className="text-slate-600 dark:text-slate-400 font-medium">
+                {isTwoLegged ? 'Pull legs:' : 'Pull from:'}
+              </span>
+              <select
+                value={pullLeg1Gw}
+                aria-label={isTwoLegged ? 'Leg 1 gameweek' : 'Round gameweek'}
+                onChange={(e) => setPullLeg1Gw(Number(e.target.value))}
+                className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 font-mono-num text-xs font-semibold text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                {gwOptions.map((gw) => (
+                  <option key={gw} value={gw}>
+                    {isTwoLegged ? `L1: GW ${gw}` : `GW ${gw}`}
+                    {playedGwSet.has(gw) ? '' : ' (empty)'}
+                  </option>
+                ))}
+              </select>
+
+              {isTwoLegged && (
+                <select
+                  value={pullLeg2Gw}
+                  aria-label="Leg 2 gameweek"
+                  onChange={(e) => setPullLeg2Gw(Number(e.target.value))}
+                  className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 font-mono-num text-xs font-semibold text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  {gwOptions.map((gw) => (
+                    <option key={gw} value={gw}>
+                      L2: GW {gw}
+                      {playedGwSet.has(gw) ? '' : ' (empty)'}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handlePullFromGw}
+              className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-[#152036] border border-emerald-500/50 dark:border-emerald-500/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Pull GW Scores</span>
+            </button>
           </div>
+
+          {pullStatus && (
+            <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+              {pullStatus}
+            </div>
+          )}
+
+          {!pullStatus && (
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
+              <span>
+                {activeRound === 0
+                  ? 'Select teams in bracket positions and pull or enter scores'
+                  : 'Teams populate automatically from previous round winners'}
+              </span>
+              <span className="font-mono-num font-semibold shrink-0 ml-2">
+                {meta.roundGws[activeRound]}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Scrollable Ties List */}
@@ -412,7 +542,7 @@ export function CupBracketEditorSheet({
                             {team}
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400">
-                            {normalizeName(team)}
+                            {resolveMgrShort(team)}
                           </div>
                         </div>
                         {isWinner && (
@@ -531,7 +661,7 @@ export function CupBracketEditorSheet({
                         <Check className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        {normalizeName(tie.winnerTeam)} · {getAdvancesTarget(tie.tieIndex)}
+                        {resolveMgrShort(tie.winnerTeam)} · {getAdvancesTarget(tie.tieIndex)}
                       </span>
                     </span>
                   ) : (
@@ -558,7 +688,7 @@ export function CupBracketEditorSheet({
                             : 'bg-white dark:bg-[#0B111E] border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                         }`}
                       >
-                        {normalizeName(tie.sideATeam)}
+                        {resolveMgrShort(tie.sideATeam)}
                       </button>
                       <button
                         type="button"
@@ -569,7 +699,7 @@ export function CupBracketEditorSheet({
                             : 'bg-white dark:bg-[#0B111E] border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                         }`}
                       >
-                        {normalizeName(tie.sideBTeam)}
+                        {resolveMgrShort(tie.sideBTeam)}
                       </button>
                     </div>
                   </div>

@@ -2,44 +2,58 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   deleteDoc,
   doc,
+  getDoc,
   serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import { Check, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
-import { SEASON_CONFIGS, normalizeName } from '../data/seasonsData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import { ComputedSeason } from '../utils/calculations';
 
 interface ScoreEntrySheetProps {
   open: boolean;
-  season2627: ComputedSeason;
+  season: ComputedSeason;
   cloudGameweeks: Record<number, number[]>;
   initialGw?: number | null;
   onClose: () => void;
 }
 
+function logFirestorePermissionError(
+  error: unknown,
+  operationType: OperationType,
+  path: string
+) {
+  try {
+    handleFirestoreError(error, operationType, path);
+  } catch {
+    // handleFirestoreError logs JSON diagnostic info before throwing
+  }
+}
+
 export function ScoreEntrySheet({
   open,
-  season2627,
+  season,
   cloudGameweeks,
   initialGw,
   onClose,
 }: ScoreEntrySheetProps) {
-  const cfg = SEASON_CONFIGS['2627'];
+  const cfg = season.config;
+  const managersCount = season.managers.length;
+
   const managers = useMemo(
     () =>
-      cfg.managers.map((rawName, idx) => ({
-        idx,
-        rawName,
-        name: normalizeName(rawName),
+      season.managers.map((m) => ({
+        idx: m.colIndex,
+        rawName: m.teamName || m.rawName,
+        name: m.name,
       })),
-    [cfg.managers]
+    [season.managers]
   );
 
-  const defaultNextGw = Math.min(38, Math.max(1, season2627.playedGws + 1));
+  const defaultNextGw = Math.min(38, Math.max(1, season.playedGws + 1));
   const [selectedGw, setSelectedGw] = useState<number>(initialGw ?? defaultNextGw);
-  const [inputs, setInputs] = useState<string[]>(Array(8).fill(''));
+  const [inputs, setInputs] = useState<string[]>(() => Array(managersCount).fill(''));
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -48,27 +62,27 @@ export function ScoreEntrySheet({
 
   useEffect(() => {
     if (!open) return;
-    const target = initialGw ?? Math.min(38, Math.max(1, season2627.playedGws + 1));
+    const target = initialGw ?? Math.min(38, Math.max(1, season.playedGws + 1));
     setSelectedGw(target);
     setConfirmDelete(false);
     setValidationError(null);
     setSavedNotice(null);
-  }, [open, initialGw, season2627.playedGws]);
+  }, [open, initialGw, season.id, season.playedGws]);
 
   useEffect(() => {
     if (!open) return;
     const existingCloud = cloudGameweeks[selectedGw];
     const baseline = cfg.prefill?.[selectedGw - 1];
     const source = existingCloud ?? baseline;
-    if (source && source.length === 8) {
+    if (source && source.length === managersCount) {
       setInputs(source.map((n) => String(n)));
     } else {
-      setInputs(Array(8).fill(''));
+      setInputs(Array(managersCount).fill(''));
     }
     setConfirmDelete(false);
     setValidationError(null);
     setSavedNotice(null);
-  }, [open, selectedGw, cloudGameweeks, cfg.prefill]);
+  }, [open, selectedGw, cloudGameweeks, cfg.prefill, managersCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,16 +107,16 @@ export function ScoreEntrySheet({
     const valid = nums.filter((n): n is number => n !== null);
     return {
       nums,
-      allValid: valid.length === 8,
+      allValid: valid.length === managersCount,
       max: valid.length ? Math.max(...valid) : null,
       min: valid.length > 1 ? Math.min(...valid) : null,
     };
-  }, [inputs]);
+  }, [inputs, managersCount]);
 
   if (!open) return null;
 
   const isInCloud = Boolean(cloudGameweeks[selectedGw]);
-  const isBaseline = Boolean(cfg.prefill?.[selectedGw - 1]);
+  const isBaseline = Boolean(cfg.prefill?.[selectedGw - 1] && !cfg.isCustom);
   const statusText = isInCloud
     ? 'Saved in live database'
     : isBaseline
@@ -125,28 +139,49 @@ export function ScoreEntrySheet({
     }
 
     if (!parsedPreview.allValid) {
-      setValidationError('Enter a whole number between 0 and 300 for all 8 managers.');
+      setValidationError(
+        `Enter a whole number between 0 and 300 for all ${managersCount} managers.`
+      );
       return;
     }
 
     const cleanScores = parsedPreview.nums as number[];
-    const docId = `2627_gw_${selectedGw}`;
+    const docId = `${season.id}_gw_${selectedGw}`;
     const docPath = `gameweeks/${docId}`;
     const ref = doc(db, 'gameweeks', docId);
 
     setSaving(true);
+    let opType: OperationType = isInCloud ? OperationType.UPDATE : OperationType.CREATE;
     try {
-      if (isInCloud) {
-        await updateDoc(ref, {
-          scores: cleanScores,
-          updatedBy: uid,
-          updatedAt: serverTimestamp(),
-        });
+      const existingSnap = await getDoc(ref);
+      const existsInCloud = existingSnap.exists();
+      opType = existsInCloud ? OperationType.UPDATE : OperationType.CREATE;
+
+      if (existsInCloud) {
+        const existingData = existingSnap.data();
+        const usesLegacyArray =
+          Array.isArray(existingData?.scores) && cleanScores.length === 8;
+        if (usesLegacyArray) {
+          await updateDoc(ref, {
+            scores: cleanScores,
+            updatedBy: uid,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(ref, {
+            scoresCsv: cleanScores.join(','),
+            updatedBy: uid,
+            updatedAt: serverTimestamp(),
+          });
+        }
       } else {
+        const useLegacyArray = season.id === '2627' && cleanScores.length === 8;
         await setDoc(ref, {
-          seasonId: '2627',
+          seasonId: season.id,
           gw: selectedGw,
-          scores: cleanScores,
+          ...(useLegacyArray
+            ? { scores: cleanScores }
+            : { scoresCsv: cleanScores.join(',') }),
           visibility: 'public',
           updatedBy: uid,
           createdAt: serverTimestamp(),
@@ -157,7 +192,7 @@ export function ScoreEntrySheet({
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.toLowerCase().includes('permission')) {
-        handleFirestoreError(error, isInCloud ? OperationType.UPDATE : OperationType.CREATE, docPath);
+        logFirestorePermissionError(error, opType, docPath);
       }
       setValidationError(msg || 'Could not save scores. Please try again.');
     } finally {
@@ -171,7 +206,7 @@ export function ScoreEntrySheet({
       setConfirmDelete(true);
       return;
     }
-    const docId = `2627_gw_${selectedGw}`;
+    const docId = `${season.id}_gw_${selectedGw}`;
     const docPath = `gameweeks/${docId}`;
     setDeleting(true);
     setValidationError(null);
@@ -182,12 +217,12 @@ export function ScoreEntrySheet({
       setSavedNotice(
         isBaseline
           ? `GW ${selectedGw} reverted to baseline scores.`
-          : `GW ${selectedGw} removed from live season.`
+          : `GW ${selectedGw} removed from ${cfg.shortLabel}.`
       );
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.toLowerCase().includes('permission')) {
-        handleFirestoreError(error, OperationType.DELETE, docPath);
+        logFirestorePermissionError(error, OperationType.DELETE, docPath);
       }
       setValidationError(msg || 'Could not remove gameweek.');
     } finally {
@@ -216,7 +251,7 @@ export function ScoreEntrySheet({
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-white leading-none">
-              Enter 26/27 Scores
+              Enter {cfg.shortLabel} Scores
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{statusText}</p>
           </div>
@@ -256,7 +291,7 @@ export function ScoreEntrySheet({
               {Array.from({ length: 38 }, (_, i) => i + 1).map((gw) => {
                 const tag = cloudGameweeks[gw]
                   ? ' (Saved)'
-                  : cfg.prefill?.[gw - 1]
+                  : cfg.prefill?.[gw - 1] && !cfg.isCustom
                   ? ''
                   : ' (New)';
                 return (
@@ -280,10 +315,10 @@ export function ScoreEntrySheet({
           </button>
         </div>
 
-        {/* Scrollable 8-Manager Input List */}
+        {/* Scrollable Manager Input List */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2.5">
           {managers.map((m) => {
-            const val = inputs[m.idx];
+            const val = inputs[m.idx] ?? '';
             const num = parsedPreview.nums[m.idx];
             const isMax = num !== null && parsedPreview.max === num && parsedPreview.allValid;
             const isMin =

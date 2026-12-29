@@ -1,4 +1,7 @@
 import {
+  CUP_SEASONS,
+  CupCompetition,
+  CupSide,
   MANUAL_SINGLE_SEASON_RECORDS,
   MONTH_NAMES,
   SEASON_CONFIGS,
@@ -12,8 +15,11 @@ export interface ManagerSeasonStats {
   colIndex: number;
   rawName: string;
   name: string;
-  teamName: string | null; // Shown when rawName differs from normalized name (e.g. 26/27)
+  teamName: string | null; // Shown when team name differs from manager name (e.g. 26/27 & custom seasons)
   rank: number;
+  prevRank: number | null;
+  rankDelta: number | null; // positive = moved up, negative = dropped, 0 = same
+  rankHistory: (number | null)[]; // index 0 = GW 1 ... up to playedGws
   totalPoints: number;
   avgGw: number | null;
   gwCount: number;
@@ -28,6 +34,14 @@ export interface ManagerSeasonStats {
   formTier: 'elite' | 'good' | 'mid' | 'poor' | 'cold' | null;
   vsLastSeasonDiff: number | null; // 26/27 vs own 25/26 at same GW stage
   vsChampDiff: number | null; // 26/27 vs 25/26 champ (Ali) at same GW stage
+  currentAboveAvgStreak: number; // +N consecutive GWs >= league avg, -N consecutive GWs < league avg
+  bestAboveAvgStreak: number;
+  aboveAvgCount: number;
+  stdDev: number | null;
+  consistencyLabel: 'Steady' | 'Balanced' | 'Boom-or-Bust' | null;
+  bestGw: { gw: number; score: number } | null;
+  worstGw: { gw: number; score: number } | null;
+  projectedTotal: number | null;
   gwScores: (number | null)[]; // index 0 = GW 1 ... up to 38
   monthlyScores: {
     monthIdx: number;
@@ -116,6 +130,61 @@ export interface SingleSeasonRecordRow {
   category: 'gameweek' | 'monthly' | 'season' | 'special';
 }
 
+export interface TrophyEntry {
+  competition: 'League Title' | 'League Cup' | 'FA Cup' | 'Champions League';
+  seasonLabel: string;
+}
+
+export interface TrophyCabinetRow {
+  name: string;
+  leagueTitles: number;
+  leagueCups: number;
+  faCups: number;
+  championsLeagues: number;
+  totalTrophies: number;
+  motmGolds: number;
+  entries: TrophyEntry[];
+}
+
+export interface HeadToHeadSeasonRow {
+  seasonId: SeasonId;
+  shortLabel: string;
+  title: string;
+  rankA: number;
+  rankB: number;
+  ptsA: number;
+  ptsB: number;
+  gwWinsA: number;
+  gwWinsB: number;
+  gwDraws: number;
+  hasGwData: boolean;
+}
+
+export interface HeadToHeadSideSummary {
+  name: string;
+  totalPoints: number;
+  avgGw: number | null;
+  bestGw: { score: number; gw: number; season: string } | null;
+  worstGw: { score: number; gw: number; season: string } | null;
+  gwHighs: number;
+  gwLows: number;
+  golds: number;
+  totalMedals: number;
+  trophies: number;
+}
+
+export interface HeadToHeadComparison {
+  managerA: HeadToHeadSideSummary;
+  managerB: HeadToHeadSideSummary;
+  gwWinsA: number;
+  gwWinsB: number;
+  gwDraws: number;
+  totalGwsCompared: number;
+  seasonsAboveA: number;
+  seasonsAboveB: number;
+  sharedSeasons: HeadToHeadSeasonRow[];
+}
+
 export function ordinal(n: number): string {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
@@ -133,10 +202,18 @@ const MAP_2627_TO_2526: Record<string, number | null> = {
   Ed: null,
 };
 
-function computeFullSeason(config: SeasonConfig): ComputedSeason {
+function computeRanksForTotals(totals: number[]): number[] {
+  const valid = totals.filter((s) => s > 0);
+  if (valid.length === 0) return totals.map(() => 1);
+  const sortedUnique = [...new Set(valid)].sort((a, b) => b - a);
+  return totals.map((s) => (s > 0 ? sortedUnique.indexOf(s) + 1 : totals.length));
+}
+
+export function computeFullSeason(config: SeasonConfig): ComputedSeason {
   const managersCount = config.managers.length;
-  const boundaries = config.boundaries ?? [];
+  const boundaries = config.boundaries ?? [3, 6, 9, 13, 18, 23, 27, 30, 34, 38];
   const prefill = config.prefill ?? [];
+  const isLiveLike = config.id === '2627' || Boolean(config.isCustom);
 
   const gwSums = Array<number>(managersCount).fill(0);
   const gwCounts = Array<number>(managersCount).fill(0);
@@ -146,7 +223,11 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
   const silvers = Array<number>(managersCount).fill(0);
   const bronzes = Array<number>(managersCount).fill(0);
 
-  const normalizedNames = config.managers.map(normalizeName);
+  const normalizedNames = config.managers.map((rawName, col) =>
+    config.roster?.[col]?.manager
+      ? normalizeName(config.roster[col].manager)
+      : normalizeName(rawName)
+  );
 
   // Build month index lookup for each GW 1..38
   const gwToMonth: { monthIdx: number; monthName: string }[] = [];
@@ -161,7 +242,7 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
     cursor = endGw + 1;
   });
 
-  // Pass 1: per-GW high/low and absolute season GW high/low
+  // Pass 1: per-GW raw values and absolute season GW high/low
   const rawGws: (number | null)[][] = [];
   const allValidGwScores: { gw: number; col: number; v: number }[] = [];
 
@@ -192,6 +273,11 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
 
   const gameweeks: GameweekRowData[] = [];
   let playedGws = 0;
+
+  // Track cumulative rank history after each played GW
+  const rankHistoryByCol: (number | null)[][] = Array.from({ length: managersCount }, () => []);
+  let prevPlayedRanks: number[] | null = null;
+  let latestPlayedRanks: number[] | null = null;
 
   for (let gw = 1; gw <= 38; gw++) {
     const vals = rawGws[gw - 1];
@@ -246,6 +332,17 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
         isSeasonLow,
       };
     });
+
+    if (played) {
+      const ranksNow = computeRanksForTotals(gwSums);
+      prevPlayedRanks = latestPlayedRanks;
+      latestPlayedRanks = ranksNow;
+      ranksNow.forEach((r, col) => {
+        rankHistoryByCol[col].push(r);
+      });
+    } else {
+      rankHistoryByCol.forEach((arr) => arr.push(null));
+    }
 
     const avgScore =
       played && validVals.length > 0
@@ -350,12 +447,11 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
   });
 
   // Ranks
-  const validSums = gwSums.filter((s) => s > 0);
-  const sortedUniqueSums = [...new Set(validSums)].sort((a, b) => b - a);
+  const finalRanks = computeRanksForTotals(gwSums);
 
-  // Form (last 4 played GWs — live season 26/27)
+  // Form (last 4 played GWs — live 26/27 and custom cloud seasons)
   const playedGwList = gameweeks.filter((g) => g.played).map((g) => g.gw);
-  const last4Gws = config.id === '2627' ? playedGwList.slice(-4) : [];
+  const last4Gws = isLiveLike ? playedGwList.slice(-4) : [];
   const formTotals = Array<number>(managersCount).fill(0);
   if (last4Gws.length > 0) {
     last4Gws.forEach((g) => {
@@ -382,11 +478,17 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
     champSum2526AtStage = cs;
   }
 
+  const playedGwRows = gameweeks.filter((g) => g.played);
+
   const managers: ManagerSeasonStats[] = config.managers.map((rawName, col) => {
     const name = normalizedNames[col];
-    const teamName = rawName !== name ? rawName : null;
+    const explicitTeam = config.roster?.[col]?.team?.trim();
+    const resolvedTeam = explicitTeam || rawName;
+    const teamName = resolvedTeam !== name ? resolvedTeam : null;
     const totalPoints = gwSums[col];
-    const rank = totalPoints > 0 ? sortedUniqueSums.indexOf(totalPoints) + 1 : managersCount;
+    const rank = finalRanks[col];
+    const prevRank = prevPlayedRanks ? prevPlayedRanks[col] : null;
+    const rankDelta = prevRank !== null ? prevRank - rank : null;
     const avgGw = gwCounts[col] > 0 ? totalPoints / gwCounts[col] : null;
 
     let formTotal: number | null = null;
@@ -394,7 +496,7 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
     let formRank: number | null = null;
     let formTier: ManagerSeasonStats['formTier'] = null;
 
-    if (config.id === '2627' && last4Gws.length > 0 && formTotals[col] > 0) {
+    if (isLiveLike && last4Gws.length > 0 && formTotals[col] > 0) {
       formTotal = formTotals[col];
       formPct = maxForm > 0 ? Math.round((formTotal / maxForm) * 100) : 0;
       formRank = sortedForm.indexOf(formTotal) + 1;
@@ -423,6 +525,50 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
       }
     }
 
+    // Consistency, streaks & best/worst GW
+    let currentAboveAvgStreak = 0;
+    let bestAboveAvgStreak = 0;
+    let runningAbove = 0;
+    let aboveAvgCount = 0;
+    let bestGw: { gw: number; score: number } | null = null;
+    let worstGw: { gw: number; score: number } | null = null;
+    const playedValsForMgr: number[] = [];
+
+    for (const gRow of playedGwRows) {
+      const val = gRow.scores[col]?.value;
+      const avg = gRow.avgScore;
+      if (val === null || val === undefined) continue;
+      playedValsForMgr.push(val);
+      if (!bestGw || val > bestGw.score) bestGw = { gw: gRow.gw, score: val };
+      if (!worstGw || val < worstGw.score) worstGw = { gw: gRow.gw, score: val };
+      if (avg !== null) {
+        if (val >= avg) {
+          aboveAvgCount += 1;
+          runningAbove += 1;
+          if (runningAbove > bestAboveAvgStreak) bestAboveAvgStreak = runningAbove;
+          currentAboveAvgStreak = currentAboveAvgStreak >= 0 ? currentAboveAvgStreak + 1 : 1;
+        } else {
+          runningAbove = 0;
+          currentAboveAvgStreak = currentAboveAvgStreak <= 0 ? currentAboveAvgStreak - 1 : -1;
+        }
+      }
+    }
+
+    let stdDev: number | null = null;
+    let consistencyLabel: ManagerSeasonStats['consistencyLabel'] = null;
+    if (playedValsForMgr.length >= 2 && avgGw !== null) {
+      const variance =
+        playedValsForMgr.reduce((sum, v) => sum + Math.pow(v - avgGw, 2), 0) /
+        playedValsForMgr.length;
+      stdDev = Math.sqrt(variance);
+      if (stdDev < 10) consistencyLabel = 'Steady';
+      else if (stdDev < 14) consistencyLabel = 'Balanced';
+      else consistencyLabel = 'Boom-or-Bust';
+    }
+
+    const projectedTotal =
+      avgGw !== null && playedGws > 0 && playedGws < 38 ? Math.round(avgGw * 38) : null;
+
     const monthlyScores = months.map((m) => {
       const sc = m.scores[col];
       return {
@@ -443,6 +589,9 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
       name,
       teamName,
       rank,
+      prevRank,
+      rankDelta,
+      rankHistory: rankHistoryByCol[col],
       totalPoints,
       avgGw,
       gwCount: gwCounts[col],
@@ -457,6 +606,14 @@ function computeFullSeason(config: SeasonConfig): ComputedSeason {
       formTier,
       vsLastSeasonDiff,
       vsChampDiff,
+      currentAboveAvgStreak,
+      bestAboveAvgStreak,
+      aboveAvgCount,
+      stdDev,
+      consistencyLabel,
+      bestGw,
+      worstGw,
+      projectedTotal,
       gwScores: gameweeks.map((g) => g.scores[col].value),
       monthlyScores,
     };
@@ -615,6 +772,9 @@ function computeMonthlySeason(config: SeasonConfig): ComputedSeason {
       name,
       teamName,
       rank,
+      prevRank: null,
+      rankDelta: null,
+      rankHistory: [],
       totalPoints,
       avgGw: gwsCovered > 0 && totalPoints > 0 ? totalPoints / gwsCovered : null,
       gwCount: gwsCovered,
@@ -629,6 +789,14 @@ function computeMonthlySeason(config: SeasonConfig): ComputedSeason {
       formTier: null,
       vsLastSeasonDiff: null,
       vsChampDiff: null,
+      currentAboveAvgStreak: 0,
+      bestAboveAvgStreak: 0,
+      aboveAvgCount: 0,
+      stdDev: null,
+      consistencyLabel: null,
+      bestGw: null,
+      worstGw: null,
+      projectedTotal: null,
       gwScores: [],
       monthlyScores,
     };
@@ -651,35 +819,39 @@ function computeMonthlySeason(config: SeasonConfig): ComputedSeason {
   };
 }
 
-// Compute and memoize all seasons once at module load
-export const COMPUTED_SEASONS: Record<SeasonId, ComputedSeason> = SEASON_ORDER.reduce(
+// Compute and memoize all built-in seasons once at module load
+export const COMPUTED_SEASONS: Record<string, ComputedSeason> = SEASON_ORDER.reduce(
   (acc, id) => {
     const cfg = SEASON_CONFIGS[id];
     acc[id] = cfg.type === 'full' ? computeFullSeason(cfg) : computeMonthlySeason(cfg);
     return acc;
   },
-  {} as Record<SeasonId, ComputedSeason>
+  {} as Record<string, ComputedSeason>
 );
 
-export function computeSeasonWithOverrides(
-  seasonId: SeasonId,
-  gwOverrides: Record<number, number[]>
+export function computeSeasonFromConfig(
+  baseCfg: SeasonConfig,
+  gwOverrides: Record<number, number[]> = {}
 ): ComputedSeason {
-  const baseCfg = SEASON_CONFIGS[seasonId];
+  if (baseCfg.type !== 'full') {
+    return computeMonthlySeason(baseCfg);
+  }
+
   const overrideGws = Object.keys(gwOverrides)
     .map(Number)
     .filter((gw) => Number.isInteger(gw) && gw >= 1 && gw <= 38);
 
-  if (baseCfg.type !== 'full' || overrideGws.length === 0) {
-    return COMPUTED_SEASONS[seasonId];
+  const basePrefill = baseCfg.prefill ?? [];
+  if (overrideGws.length === 0 && COMPUTED_SEASONS[baseCfg.id] && !baseCfg.isCustom) {
+    return COMPUTED_SEASONS[baseCfg.id];
   }
 
-  const basePrefill = baseCfg.prefill ?? [];
-  const maxGw = Math.max(basePrefill.length, ...overrideGws);
+  const maxGw = Math.max(basePrefill.length, ...(overrideGws.length ? overrideGws : [0]));
   const mergedPrefill: number[][] = Array.from({ length: maxGw }, (_, idx) => {
     const gw = idx + 1;
-    if (gwOverrides[gw]) {
-      return gwOverrides[gw];
+    const overrideRow = gwOverrides[gw];
+    if (overrideRow && overrideRow.length === baseCfg.managers.length) {
+      return overrideRow;
     }
     return basePrefill[idx] ?? Array<number>(baseCfg.managers.length).fill(0);
   });
@@ -688,6 +860,14 @@ export function computeSeasonWithOverrides(
     ...baseCfg,
     prefill: mergedPrefill,
   });
+}
+
+export function computeSeasonWithOverrides(
+  seasonId: SeasonId,
+  gwOverrides: Record<number, number[]>
+): ComputedSeason {
+  const baseCfg = SEASON_CONFIGS[seasonId];
+  return computeSeasonFromConfig(baseCfg, gwOverrides);
 }
 
 export function computeAllTimeRecords(): {
@@ -923,4 +1103,335 @@ export function computeAllTimeRecords(): {
     singleSeasonRecords,
     globalAvgField,
   };
+}
+
+function getCupSideTotal(side: CupSide): number | null {
+  if (!side.legs || side.legs.length === 0 || side.legs.includes(null)) return null;
+  return side.legs.reduce<number>((sum, leg) => sum + (leg ?? 0), 0);
+}
+
+export function resolveCupChampionName(
+  comp: CupCompetition,
+  season?: ComputedSeason
+): string | null {
+  const rounds = comp.rounds ?? [];
+  if (rounds.length === 0) return null;
+  const finalRound = rounds[rounds.length - 1];
+  const finalTie = finalRound.ties[0];
+  if (!finalTie) return null;
+
+  let winningSide: CupSide | null = null;
+  if (finalTie.winnerSide === 'a') winningSide = finalTie.a;
+  else if (finalTie.winnerSide === 'b') winningSide = finalTie.b;
+  else {
+    const totalA = getCupSideTotal(finalTie.a);
+    const totalB = getCupSideTotal(finalTie.b);
+    if (totalA !== null && totalB !== null && totalA !== totalB) {
+      winningSide = totalA > totalB ? finalTie.a : finalTie.b;
+    }
+  }
+
+  if (!winningSide || winningSide.placeholder) return null;
+
+  if (winningSide.team && season) {
+    const cleanTeam = winningSide.team.replace(/[\u2018\u2019]/g, "'").toLowerCase();
+    const matched = season.managers.find(
+      (m) =>
+        (m.teamName && m.teamName.replace(/[\u2018\u2019]/g, "'").toLowerCase() === cleanTeam) ||
+        m.name.toLowerCase() === cleanTeam
+    );
+    if (matched) return matched.name;
+  }
+
+  if (winningSide.team) return normalizeName(winningSide.team);
+  if (winningSide.mgr) return normalizeName(winningSide.mgr);
+  return null;
+}
+
+export function computeTrophyCabinet(
+  allSeasons: ComputedSeason[],
+  resolvedCupsBySeason: Record<string, Record<string, CupCompetition>>
+): TrophyCabinetRow[] {
+  const map = new Map<string, TrophyCabinetRow>();
+
+  const ensure = (name: string): TrophyCabinetRow => {
+    let row = map.get(name);
+    if (!row) {
+      row = {
+        name,
+        leagueTitles: 0,
+        leagueCups: 0,
+        faCups: 0,
+        championsLeagues: 0,
+        totalTrophies: 0,
+        motmGolds: 0,
+        entries: [],
+      };
+      map.set(name, row);
+    }
+    return row;
+  };
+
+  allSeasons.forEach((season) => {
+    // Include everyone in the league so all managers are represented
+    season.managers.forEach((mgr) => {
+      const row = ensure(mgr.name);
+      if (season.config.includeInRecords) {
+        row.motmGolds += mgr.golds;
+        if (mgr.rank === 1) {
+          row.leagueTitles += 1;
+          row.totalTrophies += 1;
+          row.entries.push({
+            competition: 'League Title',
+            seasonLabel: season.config.shortLabel,
+          });
+        }
+      }
+    });
+
+    // Include decided cup winners (live 26/27 & any future seasons too)
+    const cups = resolvedCupsBySeason[season.id] ?? CUP_SEASONS[season.id];
+    if (cups) {
+      Object.entries(cups).forEach(([cupName, comp]) => {
+        const champ = resolveCupChampionName(comp, season);
+        if (!champ) return;
+        const row = ensure(champ);
+        if (cupName === 'League Cup') {
+          row.leagueCups += 1;
+          row.totalTrophies += 1;
+          row.entries.push({ competition: 'League Cup', seasonLabel: season.config.shortLabel });
+        } else if (cupName === 'FA Cup') {
+          row.faCups += 1;
+          row.totalTrophies += 1;
+          row.entries.push({ competition: 'FA Cup', seasonLabel: season.config.shortLabel });
+        } else if (cupName === 'Champions League') {
+          row.championsLeagues += 1;
+          row.totalTrophies += 1;
+          row.entries.push({
+            competition: 'Champions League',
+            seasonLabel: season.config.shortLabel,
+          });
+        }
+      });
+    }
+  });
+
+  return Array.from(map.values()).sort((a, b) => {
+    if (b.totalTrophies !== a.totalTrophies) return b.totalTrophies - a.totalTrophies;
+    if (b.leagueTitles !== a.leagueTitles) return b.leagueTitles - a.leagueTitles;
+    if (b.motmGolds !== a.motmGolds) return b.motmGolds - a.motmGolds;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function computeHeadToHead(
+  nameA: string,
+  nameB: string,
+  allSeasons: ComputedSeason[],
+  trophyCabinet: TrophyCabinetRow[],
+  seasonFilter: SeasonId | 'all' = 'all'
+): HeadToHeadComparison {
+  const trophiesByName = new Map(trophyCabinet.map((r) => [r.name, r.totalTrophies]));
+
+  const initSide = (name: string): HeadToHeadSideSummary => ({
+    name,
+    totalPoints: 0,
+    avgGw: null,
+    bestGw: null,
+    worstGw: null,
+    gwHighs: 0,
+    gwLows: 0,
+    golds: 0,
+    totalMedals: 0,
+    trophies: trophiesByName.get(name) ?? 0,
+  });
+
+  const sideA = initSide(nameA);
+  const sideB = initSide(nameB);
+
+  let gwPtsA = 0;
+  let gwCountA = 0;
+  let gwPtsB = 0;
+  let gwCountB = 0;
+
+  let gwWinsA = 0;
+  let gwWinsB = 0;
+  let gwDraws = 0;
+  let seasonsAboveA = 0;
+  let seasonsAboveB = 0;
+  const sharedSeasons: HeadToHeadSeasonRow[] = [];
+
+  const targetSeasons =
+    seasonFilter === 'all'
+      ? allSeasons
+      : allSeasons.filter((s) => s.id === seasonFilter);
+
+  for (const season of targetSeasons) {
+    const mgrA = season.managers.find((m) => m.name === nameA);
+    const mgrB = season.managers.find((m) => m.name === nameB);
+
+    const accumulateMgr = (mgr: ManagerSeasonStats, side: HeadToHeadSideSummary, isA: boolean) => {
+      side.totalPoints += mgr.totalPoints;
+      side.gwHighs += mgr.gwHighs;
+      side.gwLows += mgr.gwLows;
+      side.golds += mgr.golds;
+      side.totalMedals += mgr.golds + mgr.silvers + mgr.bronzes;
+
+      if (mgr.gwCount > 0) {
+        if (isA) {
+          gwPtsA += mgr.totalPoints;
+          gwCountA += mgr.gwCount;
+        } else {
+          gwPtsB += mgr.totalPoints;
+          gwCountB += mgr.gwCount;
+        }
+      }
+
+      if (mgr.bestGw && (!side.bestGw || mgr.bestGw.score > side.bestGw.score)) {
+        side.bestGw = {
+          score: mgr.bestGw.score,
+          gw: mgr.bestGw.gw,
+          season: season.config.shortLabel,
+        };
+      }
+      if (mgr.worstGw && (!side.worstGw || mgr.worstGw.score < side.worstGw.score)) {
+        side.worstGw = {
+          score: mgr.worstGw.score,
+          gw: mgr.worstGw.gw,
+          season: season.config.shortLabel,
+        };
+      }
+    };
+
+    if (mgrA) accumulateMgr(mgrA, sideA, true);
+    if (mgrB) accumulateMgr(mgrB, sideB, false);
+
+    if (mgrA && mgrB) {
+      if (mgrA.rank < mgrB.rank) seasonsAboveA += 1;
+      else if (mgrB.rank < mgrA.rank) seasonsAboveB += 1;
+
+      let sWinsA = 0;
+      let sWinsB = 0;
+      let sDraws = 0;
+
+      if (season.config.type === 'full') {
+        for (const gwRow of season.gameweeks) {
+          if (!gwRow.played) continue;
+          const va = gwRow.scores[mgrA.colIndex]?.value;
+          const vb = gwRow.scores[mgrB.colIndex]?.value;
+          if (va === null || va === undefined || vb === null || vb === undefined) continue;
+          if (va > vb) sWinsA += 1;
+          else if (vb > va) sWinsB += 1;
+          else sDraws += 1;
+        }
+      }
+
+      gwWinsA += sWinsA;
+      gwWinsB += sWinsB;
+      gwDraws += sDraws;
+
+      sharedSeasons.push({
+        seasonId: season.id,
+        shortLabel: season.config.shortLabel,
+        title: season.config.title,
+        rankA: mgrA.rank,
+        rankB: mgrB.rank,
+        ptsA: mgrA.totalPoints,
+        ptsB: mgrB.totalPoints,
+        gwWinsA: sWinsA,
+        gwWinsB: sWinsB,
+        gwDraws: sDraws,
+        hasGwData: season.config.type === 'full' && sWinsA + sWinsB + sDraws > 0,
+      });
+    }
+  }
+
+  sideA.avgGw = gwCountA > 0 ? gwPtsA / gwCountA : null;
+  sideB.avgGw = gwCountB > 0 ? gwPtsB / gwCountB : null;
+
+  return {
+    managerA: sideA,
+    managerB: sideB,
+    gwWinsA,
+    gwWinsB,
+    gwDraws,
+    totalGwsCompared: gwWinsA + gwWinsB + gwDraws,
+    seasonsAboveA,
+    seasonsAboveB,
+    sharedSeasons,
+  };
+}
+
+export function buildGwRecapText(season: ComputedSeason, gw: number): string {
+  const gwRow = season.gameweeks.find((g) => g.gw === gw && g.played);
+  if (!gwRow) return `${season.config.title} — GW ${gw} Recap`;
+
+  const rankedGw = [...gwRow.scores]
+    .filter((s) => s.value !== null)
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+
+  const winners = rankedGw.filter((s) => s.value === gwRow.maxScore);
+  const losers = rankedGw.filter((s) => s.value === gwRow.minScore);
+
+  // Standings up to this specific GW
+  const cumulative = season.managers.map((m) => {
+    let pts = 0;
+    for (let g = 1; g <= gw; g++) {
+      const v = m.gwScores[g - 1];
+      if (v !== null && v !== undefined) pts += v;
+    }
+    const rankNow = m.rankHistory[gw - 1] ?? m.rank;
+    const rankPrev = gw > 1 ? m.rankHistory[gw - 2] ?? null : null;
+    const delta = rankPrev !== null ? rankPrev - rankNow : 0;
+    return { name: m.name, pts, rankNow, delta };
+  });
+
+  const sortedStandings = [...cumulative].sort((a, b) => a.rankNow - b.rankNow || b.pts - a.pts);
+  const leaderPts = sortedStandings[0]?.pts ?? 0;
+
+  const climbers = cumulative.filter((c) => c.delta > 0).sort((a, b) => b.delta - a.delta);
+  const topClimber = climbers[0];
+
+  // MoTM leader for the month containing this GW
+  const month = season.months.find((m) => m.monthIdx === gwRow.monthIdx);
+  let motmLine = '';
+  if (month && month.hasData) {
+    const mRanked = [...month.scores]
+      .filter((s) => s.value !== null)
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    if (mRanked.length > 0 && mRanked[0].value !== null) {
+      const topScore = mRanked[0].value;
+      const leaders = mRanked.filter((s) => s.value === topScore).map((s) => s.name);
+      const isComplete = month.endGw !== null && season.playedGws >= month.endGw;
+      motmLine = `📅 ${month.monthName} MoTM${isComplete ? ' Winner' : ' Leader'}: ${leaders.join(
+        ' & '
+      )} (${topScore} pts)`;
+    }
+  }
+
+  const lines: string[] = [
+    `⚽ ${season.config.title} — GW ${gw} Recap`,
+    `🏆 GW Winner: ${winners.map((w) => w.name).join(' & ')} (${gwRow.maxScore} pts)`,
+    `🥄 Wooden Spoon: ${losers.map((l) => l.name).join(' & ')} (${gwRow.minScore} pts)`,
+    `📊 League Avg: ${gwRow.avgScore !== null ? gwRow.avgScore.toFixed(1) : '—'} pts`,
+  ];
+
+  if (topClimber) {
+    lines.push(
+      `📈 Biggest Mover: ${topClimber.name} (+${topClimber.delta} to ${ordinal(topClimber.rankNow)})`
+    );
+  }
+
+  if (motmLine) {
+    lines.push(motmLine);
+  }
+
+  lines.push('');
+  lines.push(`🏅 Top 3 after GW ${gw}:`);
+  sortedStandings.slice(0, 3).forEach((s, i) => {
+    const gap = i === 0 ? '' : ` (-${leaderPts - s.pts})`;
+    lines.push(`${i + 1}. ${s.name} — ${s.pts} pts${gap}`);
+  });
+
+  return lines.join('\n');
 }

@@ -1,6 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Pencil, Pin, Plus } from 'lucide-react';
-import { ComputedSeason, ManagerSeasonStats } from '../utils/calculations';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Pencil,
+  Pin,
+  Plus,
+} from 'lucide-react';
+import {
+  ComputedSeason,
+  ManagerSeasonStats,
+  buildGwRecapText,
+} from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
 type SubMode = 'gw' | 'months' | 'matrix';
@@ -35,12 +49,14 @@ export function GameweeksView({
     [season.gameweeks]
   );
 
+  const isEditableSeason = season.id === '2627' || Boolean(season.config.isCustom);
   const [subMode, setSubMode] = useState<SubMode>(isFull ? 'gw' : 'months');
   const [selectedGw, setSelectedGw] = useState<number>(
     playedGws.length ? playedGws[playedGws.length - 1].gw : 1
   );
   const [expandedMonthIdx, setExpandedMonthIdx] = useState<number | null>(null);
   const [highlightCol, setHighlightCol] = useState<number | null>(null);
+  const [copiedRecap, setCopiedRecap] = useState(false);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -53,7 +69,29 @@ export function GameweeksView({
     setSelectedGw(lastPlayed);
     setExpandedMonthIdx(null);
     setHighlightCol(null);
+    setCopiedRecap(false);
   }, [season.id, isFull, playedGws]);
+
+  const handleCopyRecap = async (gw: number) => {
+    const text = buildGwRecapText(season, gw);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+    setCopiedRecap(true);
+    window.setTimeout(() => setCopiedRecap(false), 2500);
+  };
 
   const activeGwData = useMemo(() => {
     return playedGws.find((g) => g.gw === selectedGw) ?? playedGws[playedGws.length - 1];
@@ -97,7 +135,7 @@ export function GameweeksView({
         </div>
 
         <div className="flex items-center flex-wrap gap-2 self-start sm:self-auto">
-          {season.id === '2627' && isAdmin && onEditGw && (
+          {isEditableSeason && isAdmin && onEditGw && (
             <button
               type="button"
               onClick={() => onEditGw(Math.min(38, season.playedGws + 1))}
@@ -136,6 +174,27 @@ export function GameweeksView({
       </div>
 
       {/* MODE 1: Touch-First Matchday Card View */}
+      {subMode === 'gw' && !activeGwData && (
+        <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl p-8 text-center shadow-xs dark:shadow-none">
+          <div className="text-base font-semibold text-slate-900 dark:text-white">
+            No Gameweeks Recorded Yet
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Scores for {season.config.title} will appear here once Gameweek 1 is entered.
+          </p>
+          {isEditableSeason && isAdmin && onEditGw && (
+            <button
+              type="button"
+              onClick={() => onEditGw(1)}
+              className="mt-4 min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add GW 1 Scores</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {subMode === 'gw' && activeGwData && (
         <div className="space-y-4">
           {/* Horizontal GW Picker Strip (Latest first for quick mobile access) */}
@@ -202,14 +261,37 @@ export function GameweeksView({
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-xs font-mono-num font-semibold">
+              <div className="flex items-center flex-wrap gap-2.5 text-xs font-mono-num font-semibold">
                 <span className="text-emerald-700 dark:text-emerald-400">
                   High {activeGwData.maxScore}
                 </span>
                 <span className="text-rose-600 dark:text-rose-400">
                   Low {activeGwData.minScore}
                 </span>
-                {season.id === '2627' && isAdmin && onEditGw && (
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyRecap(activeGwData.gw)}
+                    className={`min-h-[36px] px-2.5 rounded-lg border font-sans text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      copiedRecap
+                        ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white dark:text-slate-950'
+                        : 'bg-white dark:bg-[#152036] border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {copiedRecap ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copied Recap</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy Recap</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                {isEditableSeason && isAdmin && onEditGw && (
                   <button
                     type="button"
                     onClick={() => onEditGw(activeGwData.gw)}

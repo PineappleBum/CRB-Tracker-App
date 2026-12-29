@@ -1,6 +1,7 @@
-import { Award, CalendarDays, ChevronDown, Lock, LogOut, Moon, Shield, Sun, Trophy } from 'lucide-react';
+import { Award, CalendarDays, ChevronDown, Lock, LogOut, Moon, Plus, Shield, Sun, Trophy } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { SEASON_CONFIGS, SEASON_ORDER, SeasonId } from '../data/seasonsData';
+import { SeasonId } from '../data/seasonsData';
+import { ComputedSeason } from '../utils/calculations';
 import type { ThemeMode } from '../App';
 
 export type MainTab = 'standings' | 'gameweeks' | 'cups' | 'records';
@@ -9,8 +10,11 @@ interface NavigationShellProps {
   activeTab: MainTab;
   onTabChange: (tab: MainTab) => void;
   selectedSeason: SeasonId;
+  allSeasonOrder: SeasonId[];
+  seasonsById: Record<string, ComputedSeason>;
   onSeasonSelect: (season: SeasonId) => void;
   onOpenSeasonPicker: () => void;
+  onOpenNewSeason: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   user: User | null;
@@ -33,8 +37,11 @@ export function NavigationShell({
   activeTab,
   onTabChange,
   selectedSeason,
+  allSeasonOrder,
+  seasonsById,
   onSeasonSelect,
   onOpenSeasonPicker,
+  onOpenNewSeason,
   theme,
   onToggleTheme,
   user,
@@ -45,7 +52,9 @@ export function NavigationShell({
   onSignOut,
   children,
 }: NavigationShellProps) {
-  const seasonLabel = SEASON_CONFIGS[selectedSeason].shortLabel;
+  const activeConfig = seasonsById[selectedSeason]?.config;
+  const seasonLabel = activeConfig?.shortLabel ?? selectedSeason;
+  const latestLabel = seasonsById[allSeasonOrder[0]]?.config.shortLabel ?? '26/27';
   const isDark = theme === 'dark';
 
   return (
@@ -148,8 +157,9 @@ export function NavigationShell({
         <div className="hidden md:block border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/80 dark:bg-[#0E1627]">
           <div className="max-w-7xl mx-auto px-6 py-2 flex items-center justify-between gap-4">
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {SEASON_ORDER.map((id) => {
+              {allSeasonOrder.map((id) => {
                 const active = id === selectedSeason;
+                const label = seasonsById[id]?.config.shortLabel ?? id;
                 return (
                   <button
                     key={id}
@@ -161,13 +171,23 @@ export function NavigationShell({
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/40'
                     }`}
                   >
-                    {SEASON_CONFIGS[id].shortLabel}
+                    {label}
                   </button>
                 );
               })}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenNewSeason}
+                  className="min-h-[36px] px-3 py-1.5 ml-1 rounded-md border border-dashed border-emerald-500/60 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Season</span>
+                </button>
+              )}
             </div>
             <span className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
-              {SEASON_CONFIGS[selectedSeason].title}
+              {activeConfig?.title ?? ''}
             </span>
           </div>
         </div>
@@ -179,7 +199,7 @@ export function NavigationShell({
 
         {/* Quiet Footer with Discreet Admin Sign-In */}
         <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-500">
-          <span>CRB Draft League · 18/19 – 26/27</span>
+          <span>CRB Draft League · 18/19 – {latestLabel}</span>
 
           <div className="flex items-center flex-wrap gap-3">
             {authError && <span className="text-rose-600 dark:text-rose-400">{authError}</span>}

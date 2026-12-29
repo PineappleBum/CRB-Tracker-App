@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
 import { CupCompetition, CupSide } from '../data/seasonsData';
 import { ComputedSeason, ManagerSeasonStats } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
+import { PositionChart } from './PositionChart';
 
 type SortKey = 'rank' | 'form' | 'motm';
 
@@ -47,6 +48,38 @@ function getSideAggregate(side: CupSide): number | null {
   return side.legs.reduce<number>((sum, leg) => sum + (leg ?? 0), 0);
 }
 
+function RankDeltaBadge({ delta }: { delta: number | null }) {
+  if (delta === null) return null;
+  if (delta > 0) {
+    return (
+      <span
+        className="font-mono-num text-[10px] font-bold text-emerald-600 dark:text-emerald-400 leading-none"
+        title={`Up ${delta} from last GW`}
+      >
+        ▲{delta}
+      </span>
+    );
+  }
+  if (delta < 0) {
+    return (
+      <span
+        className="font-mono-num text-[10px] font-bold text-rose-600 dark:text-rose-400 leading-none"
+        title={`Down ${Math.abs(delta)} from last GW`}
+      >
+        ▼{Math.abs(delta)}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="font-mono-num text-[10px] text-slate-400 dark:text-slate-600 leading-none"
+      title="No rank change"
+    >
+      –
+    </span>
+  );
+}
+
 export function StandingsView({
   season,
   seasonCups,
@@ -58,7 +91,7 @@ export function StandingsView({
   onOpenScoreEntry,
   hasCups,
 }: StandingsViewProps) {
-  const isLive = season.id === '2627';
+  const isLive = season.id === '2627' || Boolean(season.config.isCustom);
   const [sortBy, setSortBy] = useState<SortKey>('rank');
 
   // Reset form sort if switching away from 26/27
@@ -95,20 +128,21 @@ export function StandingsView({
     return [...season.managers].sort((a, b) => b.golds - a.golds || b.silvers - a.silvers)[0];
   }, [season.managers]);
 
+  const fullMonthNames: Record<string, string> = {
+    Aug: 'August',
+    Sept: 'September',
+    Oct: 'October',
+    Nov: 'November',
+    Dec: 'December',
+    Jan: 'January',
+    Feb: 'February',
+    Mar: 'March',
+    Apr: 'April',
+    May: 'May',
+  };
+
   const latestCompletedMotm = useMemo(() => {
     if (!isLive) return null;
-    const fullMonthNames: Record<string, string> = {
-      Aug: 'August',
-      Sept: 'September',
-      Oct: 'October',
-      Nov: 'November',
-      Dec: 'December',
-      Jan: 'January',
-      Feb: 'February',
-      Mar: 'March',
-      Apr: 'April',
-      May: 'May',
-    };
     const completedMonths = season.months.filter(
       (m) => m.hasData && m.endGw !== null && m.endGw <= season.playedGws
     );
@@ -122,6 +156,28 @@ export function StandingsView({
       endGw: latest.endGw,
       managers: winners.map((w) => w.name),
       score: winners[0].value!,
+    };
+  }, [season.months, season.playedGws, isLive]);
+
+  const currentInProgressMotm = useMemo(() => {
+    if (!isLive || season.playedGws === 0) return null;
+    const inProgress = season.months.find(
+      (m) =>
+        m.hasData &&
+        m.startGw !== null &&
+        m.endGw !== null &&
+        season.playedGws >= m.startGw &&
+        season.playedGws < m.endGw
+    );
+    if (!inProgress) return null;
+    const leaders = inProgress.scores.filter((s) => s.medal === 'gold' && s.value !== null);
+    if (leaders.length === 0) return null;
+    return {
+      monthName: inProgress.monthName,
+      fullMonthName: fullMonthNames[inProgress.monthName] || inProgress.monthName,
+      managers: leaders.map((l) => l.name),
+      score: leaders[0].value!,
+      gwsLeft: (inProgress.endGw ?? season.playedGws) - season.playedGws,
     };
   }, [season.months, season.playedGws, isLive]);
 
@@ -177,7 +233,8 @@ export function StandingsView({
     { key: 'motm', label: 'MoTM' },
   ];
 
-  const hasSixCards = isLive && Boolean(latestCompletedMotm) && Boolean(cupWinners);
+  const hasMotmCard = isLive && Boolean(latestCompletedMotm || currentInProgressMotm);
+  const hasSixCards = isLive && hasMotmCard && Boolean(cupWinners);
 
   return (
     <div className="space-y-5">
@@ -319,24 +376,62 @@ export function StandingsView({
           </div>
         )}
 
-        {/* 3. Latest MoTM (Live only) */}
-        {isLive && latestCompletedMotm && (
+        {/* 3. Latest MoTM + This Month's Live Leader (Live only) */}
+        {hasMotmCard && (
           <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-              Latest MoTM · {latestCompletedMotm.monthName}
-            </div>
-            <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
-                {latestCompletedMotm.managers.join(', ')}
-              </span>
-              <span className="font-mono-num text-base font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 shrink-0">
-                <MedalIcon tier="gold" size={14} />
-                <span>{latestCompletedMotm.score}</span>
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
-              GW {latestCompletedMotm.startGw}–{latestCompletedMotm.endGw}
-            </div>
+            {latestCompletedMotm ? (
+              <>
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  Latest MoTM · {latestCompletedMotm.monthName}
+                </div>
+                <div className="mt-1 flex items-baseline justify-between gap-2">
+                  <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
+                    {latestCompletedMotm.managers.join(', ')}
+                  </span>
+                  <span className="font-mono-num text-base font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 shrink-0">
+                    <MedalIcon tier="gold" size={14} />
+                    <span>{latestCompletedMotm.score}</span>
+                  </span>
+                </div>
+                {currentInProgressMotm ? (
+                  <div className="mt-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-800/80 flex items-baseline justify-between gap-1.5 text-[11px]">
+                    <span className="text-slate-500 dark:text-slate-400 truncate">
+                      {currentInProgressMotm.monthName} Leader:{' '}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {currentInProgressMotm.managers.join(', ')}
+                      </span>
+                    </span>
+                    <span className="font-mono-num font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      {currentInProgressMotm.score}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
+                    GW {latestCompletedMotm.startGw}–{latestCompletedMotm.endGw}
+                  </div>
+                )}
+              </>
+            ) : (
+              currentInProgressMotm && (
+                <>
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                    This Month&apos;s MoTM · {currentInProgressMotm.fullMonthName}
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
+                      {currentInProgressMotm.managers.join(', ')}
+                    </span>
+                    <span className="font-mono-num text-base font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      {currentInProgressMotm.score}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
+                    {currentInProgressMotm.gwsLeft}{' '}
+                    {currentInProgressMotm.gwsLeft === 1 ? 'GW' : 'GWs'} left
+                  </div>
+                </>
+              )
+            )}
           </div>
         )}
 
@@ -518,12 +613,13 @@ export function StandingsView({
                     : 'hover:bg-slate-50 dark:hover:bg-slate-800/30'
                 }`}
               >
-                {/* Rank + Manager Info */}
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  <div
-                    className={`font-mono-num text-lg font-bold w-6 text-center shrink-0 ${rankColor}`}
-                  >
-                    {mgr.rank}
+                {/* Rank + Movement + Manager Info */}
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-7 flex flex-col items-center justify-center shrink-0 gap-0.5">
+                    <span className={`font-mono-num text-lg font-bold leading-none ${rankColor}`}>
+                      {mgr.rank}
+                    </span>
+                    <RankDeltaBadge delta={mgr.rankDelta} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
@@ -615,17 +711,17 @@ export function StandingsView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0F1728] text-xs font-semibold text-slate-600 dark:text-slate-400">
-                <th className="py-3.5 pl-5 pr-3 w-14">Pos</th>
+                <th className="py-3.5 pl-5 pr-3 w-20">Pos</th>
                 <th className="py-3.5 px-3">Manager</th>
                 <th className="py-3.5 px-3 text-right">Total</th>
                 <th className="py-3.5 px-3 text-right">Avg / GW</th>
                 {isLive && <th className="py-3.5 px-4 w-44">Form (Last 4)</th>}
-                {isLive && (
+                {season.id === '2627' && (
                   <th className="py-3.5 px-3 text-right whitespace-nowrap">
                     vs 25/26 (GW {season.playedGws})
                   </th>
                 )}
-                {isLive && (
+                {season.id === '2627' && (
                   <th className="py-3.5 px-3 text-right whitespace-nowrap">vs Champ (Ali)</th>
                 )}
                 {season.config.type === 'full' && (
@@ -659,8 +755,13 @@ export function StandingsView({
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     }`}
                   >
-                    <td className={`py-4 pl-5 pr-3 font-mono-num text-base font-bold ${rankColor}`}>
-                      {mgr.rank}
+                    <td className="py-4 pl-5 pr-3 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className={`font-mono-num text-base font-bold ${rankColor}`}>
+                          {mgr.rank}
+                        </span>
+                        <RankDeltaBadge delta={mgr.rankDelta} />
+                      </div>
                     </td>
                     <td className="py-4 px-3">
                       <div className="flex items-center gap-2">
@@ -701,14 +802,14 @@ export function StandingsView({
                         </div>
                       </td>
                     )}
-                    {isLive && (
+                    {season.id === '2627' && (
                       <td
                         className={`py-4 px-3 text-right font-mono-num text-sm font-semibold ${diffLast.className}`}
                       >
                         {diffLast.text}
                       </td>
                     )}
-                    {isLive && (
+                    {season.id === '2627' && (
                       <td
                         className={`py-4 px-3 text-right font-mono-num text-sm font-semibold ${diffChamp.className}`}
                       >
@@ -742,6 +843,9 @@ export function StandingsView({
           </table>
         </div>
       </section>
+
+      {/* League Position Progression Chart */}
+      <PositionChart season={season} pinnedManager={pinnedManager} />
     </div>
   );
 }

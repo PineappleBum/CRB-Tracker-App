@@ -4,10 +4,10 @@ import {
   CupRound,
   CupSide,
   CupTie,
-  SEASON_CONFIGS,
   SeasonId,
   normalizeName,
 } from '../data/seasonsData';
+import type { ComputedSeason } from './calculations';
 
 export type EditableCupKey = 'league_cup' | 'fa_cup';
 
@@ -18,12 +18,12 @@ export function isByeTeam(team: string | undefined): boolean {
 }
 
 export interface CupBracketRecord {
-  seasonId: '2627';
+  seasonId: SeasonId;
   cupKey: EditableCupKey;
   legsPerRound: 1 | 2;
-  qfTeams: string[];      // 8 team slots (4 QFs x 2 sides), '' = unassigned, '__BYE__' = bye
-  scores: number[];       // 28 ints (7 ties x 2 sides x 2 legs), -1 = blank, 0..300 = score
-  tieBreakers: number[];  // 7 ints (0 = none, 1 = side A wins draw, 2 = side B wins draw)
+  qfTeams: string[]; // 8 team slots (4 QFs x 2 sides), '' = unassigned, '__BYE__' = bye
+  scores: number[]; // 28 ints (7 ties x 2 sides x 2 legs), -1 = blank, 0..300 = score
+  tieBreakers: number[]; // 7 ints (0 = none, 1 = side A wins draw, 2 = side B wins draw)
 }
 
 export interface ComputedTieState {
@@ -64,6 +64,7 @@ export const CUP_ROUND_META: Record<
     scheduleText: string;
     roundNames: [string, string, string];
     roundGws: [string, string, string];
+    defaultRoundGws: [[number, number], [number, number], [number, number]];
   }
 > = {
   league_cup: {
@@ -71,12 +72,22 @@ export const CUP_ROUND_META: Record<
     scheduleText: 'Runs from GW 9 to GW 14 (Two-legged ties)',
     roundNames: ['Quarter-finals', 'Semi-finals', 'Final'],
     roundGws: ['GW 9 & 10', 'GW 11 & 12', 'GW 13 & 14'],
+    defaultRoundGws: [
+      [9, 10],
+      [11, 12],
+      [13, 14],
+    ],
   },
   fa_cup: {
     legsPerRound: 1,
     scheduleText: 'Runs from GW 19 to GW 21 (Single-gameweek knockout)',
     roundNames: ['Quarter-finals', 'Semi-finals', 'Final'],
     roundGws: ['GW 19', 'GW 20', 'GW 21'],
+    defaultRoundGws: [
+      [19, 19],
+      [20, 20],
+      [21, 21],
+    ],
   },
 };
 
@@ -97,8 +108,18 @@ export function normalizeTeamName(raw: string | undefined): string {
   return raw.replace(/[\u2018\u2019]/g, "'").trim();
 }
 
-export function getTeamManagerSubtitle(teamName: string): string {
+export function getTeamManagerSubtitle(teamName: string, season?: ComputedSeason): string {
   const clean = normalizeTeamName(teamName);
+  if (season) {
+    const matched = season.managers.find(
+      (m) =>
+        (m.teamName && normalizeTeamName(m.teamName).toLowerCase() === clean.toLowerCase()) ||
+        m.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (matched) {
+      return TEAM_FULL_MANAGERS[clean] || matched.name;
+    }
+  }
   return TEAM_FULL_MANAGERS[clean] || normalizeName(clean);
 }
 
@@ -110,9 +131,12 @@ export function getScoreSlotIndex(
   return tieIndex * 4 + sideIndex * 2 + legIndex;
 }
 
-export function createEmptyCupBracket(cupKey: EditableCupKey): CupBracketRecord {
+export function createEmptyCupBracket(
+  seasonId: SeasonId,
+  cupKey: EditableCupKey
+): CupBracketRecord {
   return {
-    seasonId: '2627',
+    seasonId,
     cupKey,
     legsPerRound: CUP_ROUND_META[cupKey].legsPerRound,
     qfTeams: Array(8).fill(''),
@@ -123,12 +147,15 @@ export function createEmptyCupBracket(cupKey: EditableCupKey): CupBracketRecord 
 
 /**
  * Seeds the editable bracket state from the static baseline data (e.g. 26/27 League Cup)
- * or returns a blank ready-to-edit 8-team knockout bracket (e.g. 26/27 FA Cup).
+ * or returns a blank ready-to-edit 8-team knockout bracket (e.g. FA Cup or custom seasons).
  */
-export function getBaselineCupBracket(cupKey: EditableCupKey): CupBracketRecord {
-  const empty = createEmptyCupBracket(cupKey);
+export function getBaselineCupBracket(
+  seasonId: SeasonId,
+  cupKey: EditableCupKey
+): CupBracketRecord {
+  const empty = createEmptyCupBracket(seasonId, cupKey);
   const compName = CUP_KEY_TO_NAME[cupKey];
-  const staticComp = CUP_SEASONS['2627']?.[compName];
+  const staticComp = CUP_SEASONS[seasonId]?.[compName];
   if (!staticComp?.rounds || staticComp.rounds.length < 3) {
     return empty;
   }
@@ -255,9 +282,25 @@ export function computeBracketTies(bracket: CupBracketRecord): ComputedTieState[
     }
 
     const winnerTeam =
-      winnerSide === 'a' ? (realA ? sideATeam : null) : winnerSide === 'b' ? (realB ? sideBTeam : null) : null;
+      winnerSide === 'a'
+        ? realA
+          ? sideATeam
+          : null
+        : winnerSide === 'b'
+        ? realB
+          ? sideBTeam
+          : null
+        : null;
     const runnerUpTeam =
-      winnerSide === 'a' ? (realB ? sideBTeam : null) : winnerSide === 'b' ? (realA ? sideATeam : null) : null;
+      winnerSide === 'a'
+        ? realB
+          ? sideBTeam
+          : null
+        : winnerSide === 'b'
+        ? realA
+          ? sideATeam
+          : null
+        : null;
 
     return {
       tieIndex,
@@ -339,7 +382,10 @@ export function computeBracketTies(bracket: CupBracketRecord): ComputedTieState[
 /**
  * Converts a CupBracketRecord into the CupCompetition display model used by CupView & StandingsView.
  */
-export function buildCupCompetitionFromBracket(bracket: CupBracketRecord): CupCompetition {
+export function buildCupCompetitionFromBracket(
+  bracket: CupBracketRecord,
+  season?: ComputedSeason
+): CupCompetition {
   const meta = CUP_ROUND_META[bracket.cupKey];
   const hasAnyTeam = bracket.qfTeams.some((t) => normalizeTeamName(t).length > 0);
   const hasAnyScore = bracket.scores.some((s) => s >= 0);
@@ -351,6 +397,19 @@ export function buildCupCompetitionFromBracket(bracket: CupBracketRecord): CupCo
   }
 
   const ties = computeBracketTies(bracket);
+
+  const resolveDisplayMgr = (team: string): string => {
+    const clean = normalizeTeamName(team);
+    if (season) {
+      const matched = season.managers.find(
+        (m) =>
+          (m.teamName && normalizeTeamName(m.teamName).toLowerCase() === clean.toLowerCase()) ||
+          m.name.toLowerCase() === clean.toLowerCase()
+      );
+      if (matched) return matched.name;
+    }
+    return normalizeName(clean);
+  };
 
   const toSide = (
     team: string,
@@ -366,7 +425,7 @@ export function buildCupCompetitionFromBracket(bracket: CupBracketRecord): CupCo
     }
     return {
       team,
-      mgr: getTeamManagerSubtitle(team),
+      mgr: getTeamManagerSubtitle(team, season),
       legs: isByeTie ? undefined : legs,
     };
   };
@@ -374,9 +433,9 @@ export function buildCupCompetitionFromBracket(bracket: CupBracketRecord): CupCo
   const toCupTie = (t: ComputedTieState): CupTie => {
     let note: string | undefined;
     if (t.isByeTie && t.winnerTeam) {
-      note = `${t.winnerTeam} (${normalizeName(t.winnerTeam)}) receives a bye to the next round`;
+      note = `${t.winnerTeam} (${resolveDisplayMgr(t.winnerTeam)}) receives a bye to the next round`;
     } else if (t.isDraw && t.winnerTeam) {
-      note = `Tie-breaker won by ${t.winnerTeam} (${normalizeName(t.winnerTeam)})`;
+      note = `Tie-breaker won by ${t.winnerTeam} (${resolveDisplayMgr(t.winnerTeam)})`;
     } else if (t.isDraw && !t.winnerTeam) {
       note = 'Aggregate tied — tie-breaker required';
     }
@@ -409,9 +468,9 @@ export function buildCupCompetitionFromBracket(bracket: CupBracketRecord): CupCo
   const finalTie = ties[6];
   let subtitle = meta.scheduleText;
   if (finalTie.winnerTeam && finalTie.runnerUpTeam) {
-    subtitle = `${meta.scheduleText} · Winner: ${finalTie.winnerTeam} (${normalizeName(
+    subtitle = `${meta.scheduleText} · Winner: ${finalTie.winnerTeam} (${resolveDisplayMgr(
       finalTie.winnerTeam
-    )}) · Runner-up: ${finalTie.runnerUpTeam} (${normalizeName(finalTie.runnerUpTeam)})`;
+    )}) · Runner-up: ${finalTie.runnerUpTeam} (${resolveDisplayMgr(finalTie.runnerUpTeam)})`;
   }
 
   return {
@@ -421,38 +480,77 @@ export function buildCupCompetitionFromBracket(bracket: CupBracketRecord): CupCo
 }
 
 /**
- * Merges static CUP_SEASONS with live Firestore cup overrides for a given season.
+ * Merges static CUP_SEASONS (or default custom-season cup shells) with live Firestore cup overrides.
  */
 export function resolveSeasonCups(
-  seasonId: SeasonId,
-  cloudCups: Partial<Record<EditableCupKey, CupBracketRecord>>
+  season: ComputedSeason,
+  cloudCupsForSeason: Partial<Record<EditableCupKey, CupBracketRecord>> = {}
 ): Record<string, CupCompetition> | undefined {
-  const staticCups = CUP_SEASONS[seasonId];
-  if (!staticCups) return undefined;
-  if (seasonId !== '2627') return staticCups;
+  const staticCups = CUP_SEASONS[season.id];
+  const supportsEditableCups = season.id === '2627' || Boolean(season.config.isCustom);
 
-  const merged: Record<string, CupCompetition> = { ...staticCups };
+  if (!staticCups && !supportsEditableCups) return undefined;
+
+  const baseCups: Record<string, CupCompetition> = staticCups
+    ? { ...staticCups }
+    : {
+        'League Cup': { subtitle: CUP_ROUND_META.league_cup.scheduleText },
+        'FA Cup': { subtitle: CUP_ROUND_META.fa_cup.scheduleText },
+        'Champions League': {
+          subtitle: 'Group & knockout tournament — schedule to be announced',
+        },
+      };
+
+  if (!supportsEditableCups) return baseCups;
 
   (['league_cup', 'fa_cup'] as EditableCupKey[]).forEach((key) => {
-    const cloudDoc = cloudCups[key];
+    const cloudDoc = cloudCupsForSeason[key];
     if (cloudDoc) {
-      merged[CUP_KEY_TO_NAME[key]] = buildCupCompetitionFromBracket(cloudDoc);
+      baseCups[CUP_KEY_TO_NAME[key]] = buildCupCompetitionFromBracket(cloudDoc, season);
     }
   });
 
-  return merged;
+  return baseCups;
 }
 
 /**
- * Returns the participating team names for a season (used to populate the QF bracket dropdowns).
+ * Returns participating team options for a season (used to populate QF bracket dropdowns & GW score lookup).
  */
-export function getSeasonTeamOptions(seasonId: SeasonId): { team: string; manager: string }[] {
-  const cfg = SEASON_CONFIGS[seasonId];
-  return cfg.managers.map((raw) => {
-    const team = normalizeTeamName(raw);
+export function getSeasonTeamOptions(
+  season: ComputedSeason
+): { colIndex: number; team: string; manager: string }[] {
+  return season.managers.map((mgr) => {
+    const team = normalizeTeamName(mgr.teamName || mgr.rawName || mgr.name);
     return {
+      colIndex: mgr.colIndex,
       team,
-      manager: normalizeName(team),
+      manager: mgr.name,
     };
   });
+}
+
+/**
+ * Looks up a team's saved Gameweek score from the active ComputedSeason.
+ */
+export function lookupTeamGwScore(
+  season: ComputedSeason,
+  teamName: string,
+  gw: number
+): number | null {
+  const clean = normalizeTeamName(teamName);
+  if (!clean || isByeTeam(clean)) return null;
+  const gwRow = season.gameweeks.find((g) => g.gw === gw && g.played);
+  if (!gwRow) return null;
+
+  const matchedMgr = season.managers.find(
+    (m) =>
+      (m.teamName && normalizeTeamName(m.teamName).toLowerCase() === clean.toLowerCase()) ||
+      normalizeTeamName(m.rawName).toLowerCase() === clean.toLowerCase() ||
+      m.name.toLowerCase() === clean.toLowerCase() ||
+      m.name.toLowerCase() === normalizeName(clean).toLowerCase()
+  );
+  if (!matchedMgr) return null;
+
+  const val = gwRow.scores[matchedMgr.colIndex]?.value;
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 ? val : null;
 }
