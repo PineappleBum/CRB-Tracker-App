@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ComputedSeason, ordinal } from '../utils/calculations';
 
 interface PositionChartProps {
@@ -27,17 +27,30 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
     [season.gameweeks]
   );
 
-  const [focusedCol, setFocusedCol] = useState<number | null>(null);
+  const [selectedCols, setSelectedCols] = useState<number[]>([]);
   const [inspectGw, setInspectGw] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedCols([]);
+    setInspectGw(null);
+  }, [season.id]);
 
   const sortedManagers = useMemo(
     () => [...season.managers].sort((a, b) => a.rank - b.rank || b.totalPoints - a.totalPoints),
     [season.managers]
   );
 
+  const toggleManagerSelection = (colIndex: number) => {
+    setSelectedCols((prev) =>
+      prev.includes(colIndex) ? prev.filter((c) => c !== colIndex) : [...prev, colIndex]
+    );
+  };
+
   if (season.config.type !== 'full' || playedGws.length < 2) {
     return null;
   }
+
+  const hasSelection = selectedCols.length > 0;
 
   const totalManagers = season.managers.length;
   const gwCount = playedGws.length;
@@ -89,34 +102,34 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
             League Position Race
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-            Tap a manager to isolate their season journey · Hover or tap a gameweek to inspect
+            Tap one or more managers to compare paths · Hover or tap a gameweek to inspect
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono-num text-slate-600 dark:text-slate-400">
+        <div className="flex items-center gap-2.5 text-xs font-mono-num text-slate-600 dark:text-slate-400">
           <span>
             Viewing:{' '}
             <strong className="text-slate-900 dark:text-white">GW {activeGw}</strong>
           </span>
-          {focusedCol !== null && (
+          {hasSelection && (
             <button
               type="button"
-              onClick={() => setFocusedCol(null)}
+              onClick={() => setSelectedCols([])}
               className="font-sans text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
             >
-              Show all
+              Show all ({selectedCols.length} selected)
             </button>
           )}
         </div>
       </div>
 
       <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 shadow-xs dark:shadow-none space-y-3">
-        {/* Manager Toggle Legend */}
+        {/* Multi-Select Manager Toggle Legend */}
         <div className="flex items-center flex-wrap gap-1.5">
           {sortedManagers.map((mgr) => {
             const color = colorByCol.get(mgr.colIndex) ?? LINE_COLORS[0];
-            const isFocused = focusedCol === mgr.colIndex;
-            const isDimmed = focusedCol !== null && !isFocused;
+            const isSelected = selectedCols.includes(mgr.colIndex);
+            const isDimmed = hasSelection && !isSelected;
             const rankAtActive = mgr.rankHistory[activeGw - 1] ?? mgr.rank;
             const isPinned = pinnedManager === mgr.name;
 
@@ -124,9 +137,10 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
               <button
                 key={mgr.colIndex}
                 type="button"
-                onClick={() => setFocusedCol(isFocused ? null : mgr.colIndex)}
+                aria-pressed={isSelected}
+                onClick={() => toggleManagerSelection(mgr.colIndex)}
                 className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  isFocused
+                  isSelected
                     ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-slate-900 dark:border-white font-semibold'
                     : isDimmed
                     ? 'bg-slate-50 dark:bg-[#0F1728] border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 opacity-60 hover:opacity-100'
@@ -227,17 +241,17 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
               );
             })}
 
-            {/* Manager position lines (draw dimmed first, focused last so it renders on top) */}
+            {/* Manager position lines (draw dimmed first, selected last so they render on top) */}
             {[...sortedManagers]
               .sort((a, b) => {
-                const af = focusedCol === a.colIndex ? 1 : 0;
-                const bf = focusedCol === b.colIndex ? 1 : 0;
+                const af = selectedCols.includes(a.colIndex) ? 1 : 0;
+                const bf = selectedCols.includes(b.colIndex) ? 1 : 0;
                 return af - bf;
               })
               .map((mgr) => {
                 const color = colorByCol.get(mgr.colIndex) ?? LINE_COLORS[0];
-                const isFocused = focusedCol === mgr.colIndex;
-                const isDimmed = focusedCol !== null && !isFocused;
+                const isSelected = selectedCols.includes(mgr.colIndex);
+                const isDimmed = hasSelection && !isSelected;
 
                 const points = playedGws
                   .map((gw, idx) => {
@@ -257,16 +271,16 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
                 const labelOffset = endLabelOffsets.get(mgr.colIndex) ?? 0;
 
                 return (
-                  <g key={mgr.colIndex} opacity={isDimmed ? 0.16 : 1}>
+                  <g key={mgr.colIndex} opacity={isDimmed ? 0.14 : 1}>
                     <path
                       d={pathD}
                       fill="none"
                       stroke={color}
-                      strokeWidth={isFocused ? 3.2 : 2.1}
+                      strokeWidth={isSelected ? 3.2 : 2.1}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
-                    {isFocused &&
+                    {isSelected &&
                       points.map((p) => (
                         <circle
                           key={p.gw}
@@ -278,7 +292,7 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
                           strokeWidth="1.5"
                         />
                       ))}
-                    {!isFocused && (
+                    {!isSelected && (
                       <circle
                         cx={activePt.x}
                         cy={activePt.y}
@@ -290,7 +304,7 @@ export function PositionChart({ season, pinnedManager }: PositionChartProps) {
                       x={padLeft + plotW + 8}
                       y={lastPt.y + 4 + labelOffset}
                       fontSize="11"
-                      fontWeight={isFocused ? 700 : 600}
+                      fontWeight={isSelected ? 700 : 600}
                       fill={color}
                     >
                       {mgr.name}
