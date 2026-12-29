@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { CupBracketEditorSheet } from './components/CupBracketEditorSheet';
 import { CupView } from './components/CupView';
 import { GameweeksView } from './components/GameweeksView';
 import { ManagerDetailSheet } from './components/ManagerDetailSheet';
@@ -9,7 +10,7 @@ import { RecordsView } from './components/RecordsView';
 import { ScoreEntrySheet } from './components/ScoreEntrySheet';
 import { SeasonPickerSheet } from './components/SeasonPickerSheet';
 import { StandingsView } from './components/StandingsView';
-import { CUP_SEASONS, SeasonId } from './data/seasonsData';
+import { SeasonId } from './data/seasonsData';
 import {
   OperationType,
   auth,
@@ -24,6 +25,11 @@ import {
   ManagerSeasonStats,
   computeSeasonWithOverrides,
 } from './utils/calculations';
+import {
+  CupBracketRecord,
+  EditableCupKey,
+  resolveSeasonCups,
+} from './utils/cupBrackets';
 
 const PINNED_STORAGE_KEY = 'crb_draft_pinned_manager';
 const THEME_STORAGE_KEY = 'crb_draft_theme';
@@ -44,18 +50,22 @@ export default function App() {
     }
   });
 
-  // Firebase Auth state (public read-only by default; verified admin unlocks score entry)
+  // Firebase Auth state (public read-only by default; verified admin unlocks score & cup editing)
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Live 26/27 gameweeks synced from Firestore
+  // Live 26/27 gameweeks & cup brackets synced from Firestore
   const [cloudGameweeks, setCloudGameweeks] = useState<Record<number, number[]>>({});
+  const [cloudCups, setCloudCups] = useState<Partial<Record<EditableCupKey, CupBracketRecord>>>({});
 
   // Admin Score Entry Sheet state
   const [scoreSheetOpen, setScoreSheetOpen] = useState(false);
   const [scoreSheetGw, setScoreSheetGw] = useState<number | null>(null);
+
+  // Admin Cup Bracket Editor Sheet state
+  const [cupEditorKey, setCupEditorKey] = useState<EditableCupKey | null>(null);
 
   const [pinnedManager, setPinnedManager] = useState<string | null>(() => {
     try {
@@ -126,6 +136,53 @@ export default function App() {
     return unsubscribe;
   }, [authReady]);
 
+  // Subscribe to public 26/27 live cup brackets
+  useEffect(() => {
+    if (!authReady) return;
+    const collectionPath = 'cups';
+    const cupsQuery = query(
+      collection(db, collectionPath),
+      where('seasonId', '==', '2627'),
+      where('visibility', '==', 'public'),
+      limit(10)
+    );
+
+    const unsubscribe = onSnapshot(
+      cupsQuery,
+      (snapshot) => {
+        const next: Partial<Record<EditableCupKey, CupBracketRecord>> = {};
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (
+            (data.cupKey === 'league_cup' || data.cupKey === 'fa_cup') &&
+            (data.legsPerRound === 1 || data.legsPerRound === 2) &&
+            Array.isArray(data.qfTeams) &&
+            data.qfTeams.length === 8 &&
+            Array.isArray(data.scores) &&
+            data.scores.length === 28 &&
+            Array.isArray(data.tieBreakers) &&
+            data.tieBreakers.length === 7
+          ) {
+            next[data.cupKey as EditableCupKey] = {
+              seasonId: '2627',
+              cupKey: data.cupKey,
+              legsPerRound: data.legsPerRound,
+              qfTeams: data.qfTeams.map((t: unknown) => String(t ?? '')),
+              scores: data.scores.map((n: unknown) => Number(n)),
+              tieBreakers: data.tieBreakers.map((n: unknown) => Number(n)),
+            };
+          }
+        });
+        setCloudCups(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, collectionPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady]);
+
   useEffect(() => {
     try {
       if (pinnedManager) {
@@ -146,6 +203,11 @@ export default function App() {
   );
 
   const season = selectedSeason === '2627' ? liveSeason2627 : COMPUTED_SEASONS[selectedSeason];
+
+  const resolvedSeasonCups = useMemo(
+    () => resolveSeasonCups(selectedSeason, cloudCups),
+    [selectedSeason, cloudCups]
+  );
 
   const activeManager: ManagerSeasonStats | null =
     selectedManagerCol !== null ? season.managers[selectedManagerCol] ?? null : null;
@@ -184,6 +246,7 @@ export default function App() {
     try {
       await signOutUser();
       setScoreSheetOpen(false);
+      setCupEditorKey(null);
     } catch {
       setAuthError('Could not sign out. Please try again.');
     } finally {
@@ -195,6 +258,11 @@ export default function App() {
     if (!isAdmin) return;
     setScoreSheetGw(gw ?? null);
     setScoreSheetOpen(true);
+  };
+
+  const openCupEditor = (cupKey: EditableCupKey) => {
+    if (!isAdmin) return;
+    setCupEditorKey(cupKey);
   };
 
   return (
@@ -219,13 +287,14 @@ export default function App() {
       {activeTab === 'standings' && (
         <StandingsView
           season={season}
+          seasonCups={resolvedSeasonCups}
           pinnedManager={pinnedManager}
           isAdmin={isAdmin}
           onSelectManager={(mgr) => setSelectedManagerCol(mgr.colIndex)}
           onGoToGameweeks={() => setActiveTab('gameweeks')}
           onGoToCups={() => setActiveTab('cups')}
           onOpenScoreEntry={() => openScoreEntry()}
-          hasCups={Boolean(CUP_SEASONS[selectedSeason])}
+          hasCups={Boolean(resolvedSeasonCups)}
         />
       )}
 
@@ -242,10 +311,13 @@ export default function App() {
       {activeTab === 'cups' && (
         <CupView
           selectedSeason={selectedSeason}
+          seasonCups={resolvedSeasonCups}
+          isAdmin={isAdmin}
           onJumpToSeason={(id) => {
             setSelectedSeason(id);
             setActiveTab('cups');
           }}
+          onEditCup={openCupEditor}
         />
       )}
 
@@ -279,6 +351,15 @@ export default function App() {
           cloudGameweeks={cloudGameweeks}
           initialGw={scoreSheetGw}
           onClose={() => setScoreSheetOpen(false)}
+        />
+      )}
+
+      {isAdmin && (
+        <CupBracketEditorSheet
+          open={cupEditorKey !== null}
+          cupKey={cupEditorKey}
+          cloudCups={cloudCups}
+          onClose={() => setCupEditorKey(null)}
         />
       )}
     </NavigationShell>

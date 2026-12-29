@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Check, Star, Trophy } from 'lucide-react';
+import { Check, Pencil, Star, Trophy } from 'lucide-react';
 import {
-  CUP_SEASONS,
   CupCompetition,
   CupSide,
   CupTie,
   SEASON_CONFIGS,
   SeasonId,
 } from '../data/seasonsData';
+import { CUP_NAME_TO_KEY, EditableCupKey } from '../utils/cupBrackets';
 
 interface CupViewProps {
   selectedSeason: SeasonId;
+  seasonCups?: Record<string, CupCompetition>;
+  isAdmin: boolean;
   onJumpToSeason: (season: SeasonId) => void;
+  onEditCup?: (cupKey: EditableCupKey) => void;
 }
 
 function getSideTotal(side: CupSide): number | null {
@@ -23,16 +26,23 @@ function getSideTotal(side: CupSide): number | null {
 function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean }) {
   const ta = getSideTotal(tie.a);
   const tb = getSideTotal(tie.b);
-  const done =
-    Boolean(tie.a.legs && tie.b.legs) &&
-    !tie.a.legs?.includes(null) &&
-    !tie.b.legs?.includes(null) &&
-    ta !== null &&
-    tb !== null &&
-    ta !== tb;
 
-  const stateA = done ? (ta! > tb! ? 'won' : 'lost') : 'open';
-  const stateB = done ? (tb! > ta! ? 'won' : 'lost') : 'open';
+  const computedWinner: 'a' | 'b' | null =
+    tie.winnerSide !== undefined
+      ? tie.winnerSide
+      : Boolean(tie.a.legs && tie.b.legs) &&
+        !tie.a.legs?.includes(null) &&
+        !tie.b.legs?.includes(null) &&
+        ta !== null &&
+        tb !== null &&
+        ta !== tb
+      ? ta > tb
+        ? 'a'
+        : 'b'
+      : null;
+
+  const stateA = computedWinner ? (computedWinner === 'a' ? 'won' : 'lost') : 'open';
+  const stateB = computedWinner ? (computedWinner === 'b' ? 'won' : 'lost') : 'open';
 
   const renderRow = (side: CupSide, state: 'won' | 'lost' | 'open', total: number | null) => {
     if (side.placeholder) {
@@ -43,6 +53,8 @@ function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean })
         </div>
       );
     }
+
+    const showMultipleLegs = Boolean(side.legs && side.legs.length > 1);
 
     return (
       <div
@@ -85,7 +97,7 @@ function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean })
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 font-mono-num">
-          {side.legs && (
+          {showMultipleLegs && side.legs && (
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               {side.legs.map((leg, i) => (
                 <span key={i} className="w-6 text-right">
@@ -95,15 +107,17 @@ function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean })
             </div>
           )}
           <div
-            className={`min-w-[40px] text-right text-base font-bold ${
-              state === 'won'
-                ? 'text-emerald-700 dark:text-emerald-400'
+            className={`min-w-[40px] text-right font-bold ${
+              state === 'won' && total === null
+                ? 'text-xs uppercase tracking-wider text-emerald-700 dark:text-emerald-400'
+                : state === 'won'
+                ? 'text-base text-emerald-700 dark:text-emerald-400'
                 : state === 'lost'
-                ? 'text-slate-400 dark:text-slate-500'
-                : 'text-slate-900 dark:text-white'
+                ? 'text-base text-slate-400 dark:text-slate-500'
+                : 'text-base text-slate-900 dark:text-white'
             }`}
           >
-            {total !== null ? total : '—'}
+            {total !== null ? total : state === 'won' ? 'BYE' : '—'}
           </div>
         </div>
       </div>
@@ -126,9 +140,13 @@ function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean })
 function CompetitionBracket({
   name,
   competition,
+  canEdit,
+  onEdit,
 }: {
   name: string;
   competition: CupCompetition;
+  canEdit: boolean;
+  onEdit?: () => void;
 }) {
   const rounds = competition.rounds ?? [];
   const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(
@@ -141,16 +159,37 @@ function CompetitionBracket({
 
   const activeRound = rounds[selectedRoundIdx];
 
+  const isSingleLeg = rounds.some((r) =>
+    r.ties.some(
+      (t) =>
+        (t.a.legs && t.a.legs.length === 1) ||
+        (t.b.legs && t.b.legs.length === 1)
+    )
+  );
+
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white leading-none">
-          {name}
-        </h2>
-        {competition.subtitle && (
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            {competition.subtitle}
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white leading-none">
+            {name}
+          </h2>
+          {competition.subtitle && (
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              {competition.subtitle}
+            </p>
+          )}
+        </div>
+
+        {canEdit && onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>{rounds.length === 0 ? `Set Up ${name}` : 'Edit Bracket'}</span>
+          </button>
         )}
       </div>
 
@@ -163,6 +202,16 @@ function CompetitionBracket({
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
             Bracket ties will appear here once this competition kicks off in the season schedule.
           </p>
+          {canEdit && onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="mt-4 min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <Pencil className="w-4 h-4" />
+              <span>Set Up {name} Bracket</span>
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -200,7 +249,10 @@ function CompetitionBracket({
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
                     {activeRound.name}
                   </span>
-                  <span className="font-mono-num">{activeRound.gws} · Leg 1 · Leg 2 · Agg</span>
+                  <span className="font-mono-num">
+                    {activeRound.gws}
+                    {isSingleLeg ? ' · Score' : ' · Leg 1 · Leg 2 · Agg'}
+                  </span>
                 </div>
                 <div className="space-y-3">
                   {activeRound.ties.map((tie, idx) => (
@@ -252,12 +304,11 @@ function CompetitionBracket({
           <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400 pt-1">
             <span className="text-emerald-700 dark:text-emerald-400 font-medium">✓ Won tie</span>
             <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1">
-              <Star className="w-3 h-3 text-amber-500 dark:text-amber-400 fill-amber-500 dark:fill-amber-400" />
-              Starred team
+            <span>
+              {isSingleLeg
+                ? 'Single-gameweek knockout scores'
+                : 'Scores shown as Leg 1, Leg 2, Aggregate'}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>Scores shown as Leg 1, Leg 2, Aggregate</span>
           </div>
         </>
       )}
@@ -265,14 +316,19 @@ function CompetitionBracket({
   );
 }
 
-export function CupView({ selectedSeason, onJumpToSeason }: CupViewProps) {
-  const seasonCups = CUP_SEASONS[selectedSeason];
+export function CupView({
+  selectedSeason,
+  seasonCups,
+  isAdmin,
+  onJumpToSeason,
+  onEditCup,
+}: CupViewProps) {
   const compNames = seasonCups ? Object.keys(seasonCups) : [];
   const [activeComp, setActiveComp] = useState<string>(compNames[0] ?? '');
 
   useEffect(() => {
     const names = seasonCups ? Object.keys(seasonCups) : [];
-    setActiveComp(names[0] ?? '');
+    setActiveComp((prev) => (prev && names.includes(prev) ? prev : names[0] ?? ''));
   }, [selectedSeason, seasonCups]);
 
   if (!seasonCups || compNames.length === 0) {
@@ -307,7 +363,10 @@ export function CupView({ selectedSeason, onJumpToSeason }: CupViewProps) {
     );
   }
 
-  const currentComp = seasonCups[activeComp] ?? seasonCups[compNames[0]];
+  const activeName = activeComp || compNames[0];
+  const currentComp = seasonCups[activeName] ?? seasonCups[compNames[0]];
+  const editableKey: EditableCupKey | undefined =
+    selectedSeason === '2627' ? CUP_NAME_TO_KEY[activeName] : undefined;
 
   return (
     <div className="space-y-6">
@@ -328,7 +387,7 @@ export function CupView({ selectedSeason, onJumpToSeason }: CupViewProps) {
           aria-label="Cup competition"
         >
           {compNames.map((name) => {
-            const active = name === activeComp;
+            const active = name === activeName;
             return (
               <button
                 key={name}
@@ -350,7 +409,12 @@ export function CupView({ selectedSeason, onJumpToSeason }: CupViewProps) {
       </div>
 
       {currentComp && (
-        <CompetitionBracket name={activeComp || compNames[0]} competition={currentComp} />
+        <CompetitionBracket
+          name={activeName}
+          competition={currentComp}
+          canEdit={Boolean(isAdmin && editableKey && onEditCup)}
+          onEdit={editableKey && onEditCup ? () => onEditCup(editableKey) : undefined}
+        />
       )}
     </div>
   );

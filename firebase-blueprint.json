@@ -54,6 +54,78 @@
         "updatedAt"
       ]
     },
+    "CupBracket": {
+      "title": "CupBracket",
+      "description": "Editable 8-team knockout bracket state for League Cup (2 legs per round) or FA Cup (1 leg per round) in the live 26/27 season.",
+      "type": "object",
+      "properties": {
+        "seasonId": {
+          "type": "string",
+          "description": "Season identifier matching the live season.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^2627$"
+        },
+        "cupKey": {
+          "type": "string",
+          "description": "Cup competition key.",
+          "enum": ["league_cup", "fa_cup"],
+          "minLength": 6,
+          "maxLength": 10
+        },
+        "legsPerRound": {
+          "type": "integer",
+          "description": "Number of gameweek legs per round (2 for League Cup, 1 for FA Cup)."
+        },
+        "qfTeams": {
+          "type": "array",
+          "description": "Ordered 8-element string list of Quarter-final team slots (empty string for unassigned, max 60 chars each)."
+        },
+        "scores": {
+          "type": "array",
+          "description": "Fixed 28-element integer list covering 7 ties x 2 sides x 2 legs (-1 for blank/unplayed, 0-300 for entered score)."
+        },
+        "tieBreakers": {
+          "type": "array",
+          "description": "Fixed 7-element integer list for tied aggregate resolution (0 = none, 1 = Side A wins, 2 = Side B wins)."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Read visibility marker for public cup brackets.",
+          "enum": ["public"],
+          "minLength": 6,
+          "maxLength": 6
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Authenticated admin UID that created or updated this bracket.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cup bracket was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cup bracket was last updated."
+        }
+      },
+      "required": [
+        "seasonId",
+        "cupKey",
+        "legsPerRound",
+        "qfTeams",
+        "scores",
+        "tieBreakers",
+        "visibility",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminRecord": {
       "title": "AdminRecord",
       "description": "Trusted admin marker document keyed by Firebase Auth UID (managed server-side only).",
@@ -74,6 +146,10 @@
     "/gameweeks/{gwId}": {
       "schema": { "$ref": "#/entities/GameweekEntry" },
       "description": "Live 26/27 gameweek score documents (public read-only, admin-only write)."
+    },
+    "/cups/{cupId}": {
+      "schema": { "$ref": "#/entities/CupBracket" },
+      "description": "Live 26/27 editable cup bracket documents for League Cup and FA Cup (public read-only, admin-only write)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

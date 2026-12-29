@@ -85,6 +85,99 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // --- Cup Bracket Validation Primitives ---
+    function isValidCupId(cupId) {
+      return isValidId(cupId) && cupId.matches('^2627_(league_cup|fa_cup)$');
+    }
+
+    function isValidTeamSlot(val) {
+      return val is string && val.size() <= 60;
+    }
+
+    function isValidQfTeams(teams) {
+      return teams is list
+        && teams.size() == 8
+        && isValidTeamSlot(teams[0])
+        && isValidTeamSlot(teams[1])
+        && isValidTeamSlot(teams[2])
+        && isValidTeamSlot(teams[3])
+        && isValidTeamSlot(teams[4])
+        && isValidTeamSlot(teams[5])
+        && isValidTeamSlot(teams[6])
+        && isValidTeamSlot(teams[7]);
+    }
+
+    function isValidCupScore(val) {
+      return val is int && val >= -1 && val <= 300;
+    }
+
+    function isValidTieScores(scores, offset) {
+      return isValidCupScore(scores[offset])
+        && isValidCupScore(scores[offset + 1])
+        && isValidCupScore(scores[offset + 2])
+        && isValidCupScore(scores[offset + 3]);
+    }
+
+    function isValidCupScoresList(scores) {
+      return scores is list
+        && scores.size() == 28
+        && isValidTieScores(scores, 0)
+        && isValidTieScores(scores, 4)
+        && isValidTieScores(scores, 8)
+        && isValidTieScores(scores, 12)
+        && isValidTieScores(scores, 16)
+        && isValidTieScores(scores, 20)
+        && isValidTieScores(scores, 24);
+    }
+
+    function isValidTieBreaker(val) {
+      return val is int && val >= 0 && val <= 2;
+    }
+
+    function isValidTieBreakersList(tb) {
+      return tb is list
+        && tb.size() == 7
+        && isValidTieBreaker(tb[0])
+        && isValidTieBreaker(tb[1])
+        && isValidTieBreaker(tb[2])
+        && isValidTieBreaker(tb[3])
+        && isValidTieBreaker(tb[4])
+        && isValidTieBreaker(tb[5])
+        && isValidTieBreaker(tb[6]);
+    }
+
+    function isValidCupBracket(data) {
+      return data.keys().hasAll([
+          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scores',
+          'tieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scores',
+          'tieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.seasonId is string
+        && data.seasonId.size() == 4
+        && data.seasonId.matches('^2627$')
+        && data.cupKey is string
+        && data.legsPerRound is int
+        && (
+          (data.cupKey == 'league_cup' && data.legsPerRound == 2)
+          || (data.cupKey == 'fa_cup' && data.legsPerRound == 1)
+        )
+        && isValidQfTeams(data.qfTeams)
+        && isValidCupScoresList(data.scores)
+        && isValidTieBreakersList(data.tieBreakers)
+        && data.visibility is string
+        && data.visibility.size() == 6
+        && data.visibility == 'public'
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection: /admins/{adminUid} ---
     // Read restricted to self or verified admin; client writes strictly forbidden
     match /admins/{adminUid} {
@@ -129,6 +222,44 @@ service cloud.firestore {
 
       allow delete: if isSignedIn()
         && isValidGameweekId(gwId)
+        && isAdmin();
+    }
+
+    // --- Collection: /cups/{cupId} ---
+    // Public read-only view mode for live 26/27 cups; verified admin-only writes
+    match /cups/{cupId} {
+      allow get: if isValidCupId(cupId)
+        && (
+          resource == null
+          || (existing().visibility == 'public' && existing().seasonId == '2627')
+        );
+
+      allow list: if existing().visibility == 'public'
+        && existing().seasonId == '2627';
+
+      allow create: if isSignedIn()
+        && isValidCupId(cupId)
+        && isValidCupBracket(incoming())
+        && cupId == incoming().seasonId + '_' + incoming().cupKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidCupId(cupId)
+        && isValidCupBracket(incoming())
+        && cupId == incoming().seasonId + '_' + incoming().cupKey
+        && incoming().seasonId == existing().seasonId
+        && incoming().cupKey == existing().cupKey
+        && incoming().legsPerRound == existing().legsPerRound
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['qfTeams', 'scores', 'tieBreakers', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidCupId(cupId)
         && isAdmin();
     }
   }

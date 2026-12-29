@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
-import { CUP_SEASONS, CupSide } from '../data/seasonsData';
+import { CupCompetition, CupSide } from '../data/seasonsData';
 import { ComputedSeason, ManagerSeasonStats } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
@@ -8,6 +8,7 @@ type SortKey = 'rank' | 'form' | 'motm';
 
 interface StandingsViewProps {
   season: ComputedSeason;
+  seasonCups?: Record<string, CupCompetition>;
   pinnedManager: string | null;
   isAdmin: boolean;
   onSelectManager: (manager: ManagerSeasonStats) => void;
@@ -48,6 +49,7 @@ function getSideAggregate(side: CupSide): number | null {
 
 export function StandingsView({
   season,
+  seasonCups,
   pinnedManager,
   isAdmin,
   onSelectManager,
@@ -124,12 +126,12 @@ export function StandingsView({
   }, [season.months, season.playedGws, isLive]);
 
   const cupWinners = useMemo(() => {
-    const seasonCups = CUP_SEASONS[season.id];
     if (!seasonCups) return null;
     const resolveManagerName = (side: CupSide): string => {
       if (side.team) {
+        const cleanTeam = side.team.replace(/[\u2018\u2019]/g, "'").toLowerCase();
         const matched = season.managers.find(
-          (m) => m.teamName && m.teamName.toLowerCase() === side.team!.toLowerCase()
+          (m) => m.teamName && m.teamName.replace(/[\u2018\u2019]/g, "'").toLowerCase() === cleanTeam
         );
         if (matched) return matched.name;
       }
@@ -146,19 +148,28 @@ export function StandingsView({
       if (!finalTie) {
         return { name: cupName, winner: 'TBD', decided: false };
       }
-      const totalA = getSideAggregate(finalTie.a);
-      const totalB = getSideAggregate(finalTie.b);
-      if (totalA === null || totalB === null || totalA === totalB) {
+      let winningSide: CupSide | null = null;
+      if (finalTie.winnerSide === 'a') {
+        winningSide = finalTie.a;
+      } else if (finalTie.winnerSide === 'b') {
+        winningSide = finalTie.b;
+      } else {
+        const totalA = getSideAggregate(finalTie.a);
+        const totalB = getSideAggregate(finalTie.b);
+        if (totalA !== null && totalB !== null && totalA !== totalB) {
+          winningSide = totalA > totalB ? finalTie.a : finalTie.b;
+        }
+      }
+      if (!winningSide || winningSide.placeholder) {
         return { name: cupName, winner: 'TBD', decided: false };
       }
-      const winningSide = totalA > totalB ? finalTie.a : finalTie.b;
       return {
         name: cupName,
         winner: resolveManagerName(winningSide),
         decided: true,
       };
     });
-  }, [season.id, season.managers]);
+  }, [seasonCups, season.managers]);
 
   const sortOptions: { key: SortKey; label: string }[] = [
     { key: 'rank', label: 'Table' },

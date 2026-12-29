@@ -29,6 +29,7 @@ export interface CupTie {
   a: CupSide;
   b: CupSide;
   note?: string;
+  winnerSide?: 'a' | 'b' | null;
 }
 
 export interface CupRound {
