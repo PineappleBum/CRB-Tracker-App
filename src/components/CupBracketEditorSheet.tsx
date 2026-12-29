@@ -175,6 +175,9 @@ export function CupBracketEditorSheet({
       return v === 1 || v === 2 ? v : 0;
     });
 
+    const scoresCsv = cleanScores.join(',');
+    const tieBreakersCsv = cleanTieBreakers.join(',');
+
     const legsPerRound: 1 | 2 = cupKey === 'league_cup' ? 2 : 1;
     const docId = `2627_${cupKey}`;
     const docPath = `cups/${docId}`;
@@ -188,8 +191,8 @@ export function CupBracketEditorSheet({
         opType = OperationType.UPDATE;
         await updateDoc(ref, {
           qfTeams: cleanTeams,
-          scores: cleanScores,
-          tieBreakers: cleanTieBreakers,
+          scoresCsv,
+          tieBreakersCsv,
           updatedBy: uid,
           updatedAt: serverTimestamp(),
         });
@@ -200,8 +203,8 @@ export function CupBracketEditorSheet({
           cupKey,
           legsPerRound,
           qfTeams: cleanTeams,
-          scores: cleanScores,
-          tieBreakers: cleanTieBreakers,
+          scoresCsv,
+          tieBreakersCsv,
           visibility: 'public',
           updatedBy: uid,
           createdAt: serverTimestamp(),

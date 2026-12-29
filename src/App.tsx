@@ -160,23 +160,38 @@ export default function App() {
         const next: Partial<Record<EditableCupKey, CupBracketRecord>> = {};
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
+          const parsedScores: number[] | null =
+            typeof data.scoresCsv === 'string'
+              ? data.scoresCsv.split(',').map((s: string) => Number(s))
+              : Array.isArray(data.scores)
+              ? data.scores.map((n: unknown) => Number(n))
+              : null;
+          const parsedTieBreakers: number[] | null =
+            typeof data.tieBreakersCsv === 'string'
+              ? data.tieBreakersCsv.split(',').map((s: string) => Number(s))
+              : Array.isArray(data.tieBreakers)
+              ? data.tieBreakers.map((n: unknown) => Number(n))
+              : null;
+
           if (
             (data.cupKey === 'league_cup' || data.cupKey === 'fa_cup') &&
             (data.legsPerRound === 1 || data.legsPerRound === 2) &&
             Array.isArray(data.qfTeams) &&
             data.qfTeams.length === 8 &&
-            Array.isArray(data.scores) &&
-            data.scores.length === 28 &&
-            Array.isArray(data.tieBreakers) &&
-            data.tieBreakers.length === 7
+            parsedScores &&
+            parsedScores.length === 28 &&
+            parsedScores.every((n) => Number.isInteger(n)) &&
+            parsedTieBreakers &&
+            parsedTieBreakers.length === 7 &&
+            parsedTieBreakers.every((n) => Number.isInteger(n))
           ) {
             next[data.cupKey as EditableCupKey] = {
               seasonId: '2627',
               cupKey: data.cupKey,
               legsPerRound: data.legsPerRound,
               qfTeams: data.qfTeams.map((t: unknown) => String(t ?? '')),
-              scores: data.scores.map((n: unknown) => Number(n)),
-              tieBreakers: data.tieBreakers.map((n: unknown) => Number(n)),
+              scores: parsedScores,
+              tieBreakers: parsedTieBreakers,
             };
           }
         });

@@ -105,53 +105,27 @@ service cloud.firestore {
         && isValidTeamSlot(teams[7]);
     }
 
-    function isValidCupScore(val) {
-      return val is int && val >= -1 && val <= 300;
+    function isValidScoresCsv(val) {
+      return val is string
+        && val.size() >= 55
+        && val.size() <= 120
+        && val.matches('^(-1|[0-9]|[1-9][0-9]|[12][0-9]{2}|300)(,(-1|[0-9]|[1-9][0-9]|[12][0-9]{2}|300)){27}$');
     }
 
-    function isValidTieScores(scores, offset) {
-      return isValidCupScore(scores[offset])
-        && isValidCupScore(scores[offset + 1])
-        && isValidCupScore(scores[offset + 2])
-        && isValidCupScore(scores[offset + 3]);
-    }
-
-    function isValidCupScoresList(scores) {
-      return scores is list
-        && scores.size() == 28
-        && isValidTieScores(scores, 0)
-        && isValidTieScores(scores, 4)
-        && isValidTieScores(scores, 8)
-        && isValidTieScores(scores, 12)
-        && isValidTieScores(scores, 16)
-        && isValidTieScores(scores, 20)
-        && isValidTieScores(scores, 24);
-    }
-
-    function isValidTieBreaker(val) {
-      return val is int && val >= 0 && val <= 2;
-    }
-
-    function isValidTieBreakersList(tb) {
-      return tb is list
-        && tb.size() == 7
-        && isValidTieBreaker(tb[0])
-        && isValidTieBreaker(tb[1])
-        && isValidTieBreaker(tb[2])
-        && isValidTieBreaker(tb[3])
-        && isValidTieBreaker(tb[4])
-        && isValidTieBreaker(tb[5])
-        && isValidTieBreaker(tb[6]);
+    function isValidTieBreakersCsv(val) {
+      return val is string
+        && val.size() == 13
+        && val.matches('^[0-2](,[0-2]){6}$');
     }
 
     function isValidCupBracket(data) {
       return data.keys().hasAll([
-          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scores',
-          'tieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scoresCsv',
+          'tieBreakersCsv', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scores',
-          'tieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scoresCsv',
+          'tieBreakersCsv', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && data.seasonId is string
         && data.seasonId.size() == 4
@@ -163,8 +137,8 @@ service cloud.firestore {
           || (data.cupKey == 'fa_cup' && data.legsPerRound == 1)
         )
         && isValidQfTeams(data.qfTeams)
-        && isValidCupScoresList(data.scores)
-        && isValidTieBreakersList(data.tieBreakers)
+        && isValidScoresCsv(data.scoresCsv)
+        && isValidTieBreakersCsv(data.tieBreakersCsv)
         && data.visibility is string
         && data.visibility.size() == 6
         && data.visibility == 'public'
@@ -238,7 +212,7 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && isValidCupId(cupId)
         && isValidCupBracket(incoming())
-        && cupId == incoming().seasonId + '_' + incoming().cupKey
+        && cupId == '2627_' + incoming().cupKey
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isAdmin();
@@ -246,14 +220,14 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidCupId(cupId)
         && isValidCupBracket(incoming())
-        && cupId == incoming().seasonId + '_' + incoming().cupKey
+        && cupId == '2627_' + incoming().cupKey
         && incoming().seasonId == existing().seasonId
         && incoming().cupKey == existing().cupKey
         && incoming().legsPerRound == existing().legsPerRound
         && incoming().visibility == existing().visibility
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['qfTeams', 'scores', 'tieBreakers', 'updatedBy', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['qfTeams', 'scoresCsv', 'tieBreakersCsv', 'updatedBy', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isSignedIn()

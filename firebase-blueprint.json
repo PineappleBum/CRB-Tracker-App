@@ -81,13 +81,17 @@
           "type": "array",
           "description": "Ordered 8-element string list of Quarter-final team slots (empty string for unassigned, max 60 chars each)."
         },
-        "scores": {
-          "type": "array",
-          "description": "Fixed 28-element integer list covering 7 ties x 2 sides x 2 legs (-1 for blank/unplayed, 0-300 for entered score)."
+        "scoresCsv": {
+          "type": "string",
+          "description": "Comma-separated 28 integer values covering 7 ties x 2 sides x 2 legs (-1 for blank/unplayed, 0-300 for entered score).",
+          "minLength": 55,
+          "maxLength": 120
         },
-        "tieBreakers": {
-          "type": "array",
-          "description": "Fixed 7-element integer list for tied aggregate resolution (0 = none, 1 = Side A wins, 2 = Side B wins)."
+        "tieBreakersCsv": {
+          "type": "string",
+          "description": "Comma-separated 7 integer values for tied aggregate resolution (0 = none, 1 = Side A wins, 2 = Side B wins).",
+          "minLength": 13,
+          "maxLength": 13
         },
         "visibility": {
           "type": "string",
@@ -118,8 +122,8 @@
         "cupKey",
         "legsPerRound",
         "qfTeams",
-        "scores",
-        "tieBreakers",
+        "scoresCsv",
+        "tieBreakersCsv",
         "visibility",
         "updatedBy",
         "createdAt",
