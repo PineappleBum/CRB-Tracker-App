@@ -46,7 +46,6 @@ export function ScoreEntrySheet({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
-  // Sync GW selection when sheet opens
   useEffect(() => {
     if (!open) return;
     const target = initialGw ?? Math.min(38, Math.max(1, season2627.playedGws + 1));
@@ -56,7 +55,6 @@ export function ScoreEntrySheet({
     setSavedNotice(null);
   }, [open, initialGw, season2627.playedGws]);
 
-  // Populate inputs whenever selectedGw changes
   useEffect(() => {
     if (!open) return;
     const existingCloud = cloudGameweeks[selectedGw];
@@ -72,7 +70,6 @@ export function ScoreEntrySheet({
     setSavedNotice(null);
   }, [open, selectedGw, cloudGameweeks, cfg.prefill]);
 
-  // Close on Escape and lock body scroll
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -200,61 +197,61 @@ export function ScoreEntrySheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
       onClick={() => !saving && !deleting && onClose()}
       role="dialog"
       aria-modal="true"
       aria-label="Enter Gameweek Scores"
     >
       <div
-        className="w-full md:max-w-lg max-h-[90dvh] flex flex-col bg-[#11192B] border-t md:border border-slate-800 rounded-t-3xl md:rounded-2xl shadow-2xl animate-sheet-up overflow-hidden"
+        className="w-full md:max-w-lg max-h-[90dvh] flex flex-col bg-white dark:bg-[#11192B] border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-2xl shadow-2xl animate-sheet-up overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile grab handle */}
         <div className="md:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1.5 rounded-full bg-slate-700" />
+          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
 
         {/* Sheet Header */}
-        <div className="px-5 py-3.5 border-b border-slate-800/80 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-bold tracking-wide text-white leading-none">
+            <h2 className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-white leading-none">
               Enter 26/27 Scores
             </h2>
-            <p className="text-xs text-slate-400 mt-1">{statusText}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{statusText}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={saving || deleting}
             aria-label="Close score entry"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Gameweek Selector Bar */}
-        <div className="px-5 py-3 bg-[#0E1627] border-b border-slate-800/70 flex items-center justify-between gap-2">
+        <div className="px-5 py-3 bg-slate-50 dark:bg-[#0E1627] border-b border-slate-200 dark:border-slate-800/70 flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={selectedGw <= 1 || saving}
             onClick={() => setSelectedGw((g) => Math.max(1, g - 1))}
             aria-label="Previous gameweek"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#152036] border border-slate-800 text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
 
           <div className="flex items-center gap-2">
-            <label htmlFor="gw-select" className="text-xs text-slate-400 font-medium">
+            <label htmlFor="gw-select" className="text-xs text-slate-600 dark:text-slate-400 font-medium">
               Gameweek
             </label>
             <select
               id="gw-select"
               value={selectedGw}
               onChange={(e) => setSelectedGw(Number(e.target.value))}
-              className="min-h-[44px] px-3 rounded-xl bg-[#152036] border border-slate-700 font-mono-num text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 font-mono-num text-sm font-bold text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {Array.from({ length: 38 }, (_, i) => i + 1).map((gw) => {
                 const tag = cloudGameweeks[gw]
@@ -277,7 +274,7 @@ export function ScoreEntrySheet({
             disabled={selectedGw >= 38 || saving}
             onClick={() => setSelectedGw((g) => Math.min(38, g + 1))}
             aria-label="Next gameweek"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#152036] border border-slate-800 text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 transition-colors"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -298,19 +295,27 @@ export function ScoreEntrySheet({
             return (
               <div
                 key={m.idx}
-                className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#152036] border border-slate-800/90"
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#152036] border border-slate-200 dark:border-slate-800/90"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white truncate">{m.name}</span>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {m.name}
+                    </span>
                     {isMax && (
-                      <span className="text-[11px] font-semibold text-emerald-400">▲ High</span>
+                      <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        ▲ High
+                      </span>
                     )}
                     {isMin && (
-                      <span className="text-[11px] font-semibold text-rose-400">▼ Low</span>
+                      <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                        ▼ Low
+                      </span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400 truncate">{m.rawName}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {m.rawName}
+                  </div>
                 </div>
 
                 <input
@@ -331,20 +336,20 @@ export function ScoreEntrySheet({
                     setValidationError(null);
                     setSavedNotice(null);
                   }}
-                  className="w-20 min-h-[44px] px-3 rounded-lg bg-[#0B111E] border border-slate-700 font-mono-num text-base font-bold text-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:border-emerald-400"
+                  className="w-20 min-h-[44px] px-3 rounded-lg bg-white dark:bg-[#0B111E] border border-slate-300 dark:border-slate-700 font-mono-num text-base font-bold text-center text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
                 />
               </div>
             );
           })}
 
           {validationError && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-300">
+            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-700 dark:text-rose-300">
               {validationError}
             </div>
           )}
 
           {savedNotice && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-xs text-emerald-300 flex items-center gap-2">
+            <div className="px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
               <Check className="w-4 h-4 shrink-0" />
               <span>{savedNotice}</span>
             </div>
@@ -352,16 +357,16 @@ export function ScoreEntrySheet({
         </div>
 
         {/* Sticky Bottom Action Bar */}
-        <div className="px-5 py-3.5 bg-[#0E1627] border-t border-slate-800/80 pb-safe flex items-center gap-2.5">
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-[#0E1627] border-t border-slate-200 dark:border-slate-800/80 pb-safe flex items-center gap-2.5">
           {isInCloud && (
             <button
               type="button"
               onClick={handleDeleteCloudEntry}
               disabled={saving || deleting}
-              className={`min-h-[48px] px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+              className={`min-h-[48px] px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
                 confirmDelete
-                  ? 'bg-rose-500 text-white border-rose-500'
-                  : 'bg-[#152036] text-rose-300 border-slate-700 hover:bg-slate-800'
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-white dark:bg-[#152036] text-rose-600 dark:text-rose-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Trash2 className="w-4 h-4" />
@@ -373,7 +378,7 @@ export function ScoreEntrySheet({
             type="button"
             onClick={handleSave}
             disabled={saving || deleting || !parsedPreview.allValid}
-            className="flex-1 min-h-[48px] px-5 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+            className="flex-1 min-h-[48px] px-5 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             {saving ? 'Saving...' : `Save GW ${selectedGw} Scores`}
           </button>

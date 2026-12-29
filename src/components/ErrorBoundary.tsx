@@ -29,19 +29,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-dvh bg-[#0B111E] text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#131C2E] border border-slate-800 rounded-2xl p-6 space-y-4">
-            <h1 className="font-display text-3xl font-bold text-white">
+        <div className="min-h-dvh bg-slate-50 dark:bg-[#0B111E] text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+            <h1 className="font-display text-3xl font-bold text-slate-900 dark:text-white">
               Something went wrong
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               The tracker ran into an unexpected error while syncing data. Reload the page to
               continue.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[44px] w-full rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm hover:bg-emerald-400 transition-colors"
+              className="min-h-[44px] w-full rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 font-semibold text-sm hover:bg-emerald-500 dark:hover:bg-emerald-400 transition-colors"
             >
               Reload Tracker
             </button>

@@ -103,15 +103,15 @@ export function MotmCounts({
       }`}
       aria-label={`${golds} gold, ${silvers} silver, ${bronzes} bronze MoTM`}
     >
-      <span className="inline-flex items-center gap-0.5 text-amber-300 font-semibold">
+      <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300 font-semibold">
         <MedalIcon tier="gold" size={size} />
         <span>{golds}</span>
       </span>
-      <span className="inline-flex items-center gap-0.5 text-slate-200 font-semibold">
+      <span className="inline-flex items-center gap-0.5 text-slate-600 dark:text-slate-200 font-semibold">
         <MedalIcon tier="silver" size={size} />
         <span>{silvers}</span>
       </span>
-      <span className="inline-flex items-center gap-0.5 text-orange-300 font-semibold">
+      <span className="inline-flex items-center gap-0.5 text-orange-700 dark:text-orange-300 font-semibold">
         <MedalIcon tier="bronze" size={size} />
         <span>{bronzes}</span>
       </span>

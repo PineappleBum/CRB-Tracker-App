@@ -26,12 +26,23 @@ import {
 } from './utils/calculations';
 
 const PINNED_STORAGE_KEY = 'crb_draft_pinned_manager';
+const THEME_STORAGE_KEY = 'crb_draft_theme';
+
+export type ThemeMode = 'dark' | 'light';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('standings');
   const [selectedSeason, setSelectedSeason] = useState<SeasonId>('2627');
   const [seasonPickerOpen, setSeasonPickerOpen] = useState(false);
   const [selectedManagerCol, setSelectedManagerCol] = useState<number | null>(null);
+
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
 
   // Firebase Auth state (public read-only by default; verified admin unlocks score entry)
   const [authReady, setAuthReady] = useState(false);
@@ -53,6 +64,21 @@ export default function App() {
       return null;
     }
   });
+
+  // Sync theme class on <html>, localStorage, and browser theme-color
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isDark ? '#0B111E' : '#F8FAFC');
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
@@ -133,6 +159,10 @@ export default function App() {
     setPinnedManager((prev) => (prev === name ? null : name));
   };
 
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   const handleSignIn = async () => {
     setAuthBusy(true);
     setAuthError(null);
@@ -177,6 +207,8 @@ export default function App() {
       selectedSeason={selectedSeason}
       onSeasonSelect={handleSeasonSelect}
       onOpenSeasonPicker={() => setSeasonPickerOpen(true)}
+      theme={theme}
+      onToggleTheme={handleToggleTheme}
       user={user}
       isAdmin={isAdmin}
       authBusy={authBusy}

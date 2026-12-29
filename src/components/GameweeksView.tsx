@@ -14,10 +14,12 @@ interface GameweeksViewProps {
 }
 
 function formatDiff(val: number | null): { text: string; className: string } {
-  if (val === null) return { text: '—', className: 'text-slate-500' };
-  if (val > 0) return { text: `+${val}`, className: 'text-emerald-400 font-semibold' };
-  if (val < 0) return { text: `${val}`, className: 'text-rose-400 font-semibold' };
-  return { text: '0', className: 'text-slate-400' };
+  if (val === null) return { text: '—', className: 'text-slate-400 dark:text-slate-500' };
+  if (val > 0)
+    return { text: `+${val}`, className: 'text-emerald-700 dark:text-emerald-400 font-semibold' };
+  if (val < 0)
+    return { text: `${val}`, className: 'text-rose-600 dark:text-rose-400 font-semibold' };
+  return { text: '0', className: 'text-slate-500 dark:text-slate-400' };
 }
 
 export function GameweeksView({
@@ -85,10 +87,10 @@ export function GameweeksView({
       {/* Header + Segmented View Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-bold tracking-wide text-white leading-none">
+          <h1 className="font-display text-4xl font-bold tracking-wide text-slate-900 dark:text-white leading-none">
             {isFull ? 'Gameweeks & Months' : 'Monthly Breakdown'}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1.5">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5">
             {season.config.title}
             {isFull ? ` · ${playedGws.length} gameweeks played` : ' · Monthly totals only'}
           </p>
@@ -99,14 +101,14 @@ export function GameweeksView({
             <button
               type="button"
               onClick={() => onEditGw(Math.min(38, season.playedGws + 1))}
-              className="min-h-[42px] px-3.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              className="min-h-[42px] px-3.5 py-1.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} />
               <span>Add GW {Math.min(38, season.playedGws + 1)}</span>
             </button>
           )}
           <div
-            className="inline-flex items-center p-1 rounded-xl bg-[#131C2E] border border-slate-800"
+            className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800"
             role="tablist"
             aria-label="Gameweek view mode"
           >
@@ -119,8 +121,10 @@ export function GameweeksView({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubMode(t.id)}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                    active ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    active
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {t.label}
@@ -141,7 +145,7 @@ export function GameweeksView({
               disabled={activeGwIdx <= 0}
               onClick={() => activeGwIdx > 0 && setSelectedGw(playedGws[activeGwIdx - 1].gw)}
               aria-label="Previous gameweek"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#131C2E] border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -157,10 +161,10 @@ export function GameweeksView({
                     key={g.gw}
                     type="button"
                     onClick={() => setSelectedGw(g.gw)}
-                    className={`min-h-[44px] px-3.5 rounded-xl font-mono-num text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`min-h-[44px] px-3.5 rounded-xl font-mono-num text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       active
-                        ? 'bg-emerald-500 text-slate-950 font-bold'
-                        : 'bg-[#131C2E] border border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 font-bold'
+                        : 'bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     GW {g.gw}
@@ -176,21 +180,21 @@ export function GameweeksView({
                 activeGwIdx < playedGws.length - 1 && setSelectedGw(playedGws[activeGwIdx + 1].gw)
               }
               aria-label="Next gameweek"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#131C2E] border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
 
           {/* Matchday Scoreboard Card */}
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-2xl overflow-hidden">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs dark:shadow-none">
             {/* Matchday Banner */}
-            <div className="px-5 py-4 border-b border-slate-800 bg-[#0F1728] flex flex-wrap items-baseline justify-between gap-3">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0F1728] flex flex-wrap items-baseline justify-between gap-3">
               <div>
-                <h2 className="font-display text-3xl font-bold text-white leading-none">
+                <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white leading-none">
                   Gameweek {activeGwData.gw}
                 </h2>
-                <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
+                <div className="text-xs text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
                   <span>{activeGwData.monthName}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-num">
@@ -198,14 +202,18 @@ export function GameweeksView({
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-xs font-mono-num">
-                <span className="text-emerald-400">High {activeGwData.maxScore}</span>
-                <span className="text-rose-400">Low {activeGwData.minScore}</span>
+              <div className="flex items-center gap-4 text-xs font-mono-num font-semibold">
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  High {activeGwData.maxScore}
+                </span>
+                <span className="text-rose-600 dark:text-rose-400">
+                  Low {activeGwData.minScore}
+                </span>
                 {season.id === '2627' && isAdmin && onEditGw && (
                   <button
                     type="button"
                     onClick={() => onEditGw(activeGwData.gw)}
-                    className="min-h-[36px] px-2.5 rounded-lg bg-[#152036] border border-slate-700 font-sans text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-800 transition-colors"
+                    className="min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 font-sans text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     <span>Edit</span>
@@ -215,7 +223,7 @@ export function GameweeksView({
             </div>
 
             {/* Ranked Manager Bars */}
-            <div className="divide-y divide-slate-800/60">
+            <div className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
               {sortedGwScores.map((sc, idx) => {
                 const mgr = season.managers[sc.colIndex];
                 const maxVal = activeGwData.maxScore || 1;
@@ -227,30 +235,33 @@ export function GameweeksView({
                     key={sc.colIndex}
                     type="button"
                     onClick={() => mgr && onSelectManager(mgr)}
-                    className={`w-full min-h-[64px] px-5 py-3.5 flex items-center gap-4 text-left transition-colors hover:bg-slate-800/35 focus-visible:outline-none focus-visible:bg-slate-800/50 ${
-                      isPinned ? 'bg-emerald-500/[0.08]' : ''
+                    className={`w-full min-h-[64px] px-5 py-3.5 flex items-center gap-4 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/35 focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800/50 ${
+                      isPinned ? 'bg-emerald-50 dark:bg-emerald-500/[0.08]' : ''
                     }`}
                   >
-                    <span className="font-mono-num text-sm text-slate-500 w-5 shrink-0">
+                    <span className="font-mono-num text-sm text-slate-400 dark:text-slate-500 w-5 shrink-0">
                       {idx + 1}
                     </span>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-semibold text-white truncate">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                             {sc.name}
                           </span>
                           {isPinned && (
-                            <Pin className="w-3 h-3 text-emerald-400 shrink-0" aria-label="Pinned" />
+                            <Pin
+                              className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
+                              aria-label="Pinned"
+                            />
                           )}
                           {sc.isSeasonHigh && (
-                            <span className="text-[11px] font-semibold text-emerald-300 whitespace-nowrap">
+                            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
                               Season High
                             </span>
                           )}
                           {sc.isSeasonLow && (
-                            <span className="text-[11px] font-semibold text-rose-300 whitespace-nowrap">
+                            <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 whitespace-nowrap">
                               Season Low
                             </span>
                           )}
@@ -258,18 +269,24 @@ export function GameweeksView({
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {sc.isGwHigh && (
-                            <ArrowUp className="w-3.5 h-3.5 text-emerald-400" aria-label="GW High" />
+                            <ArrowUp
+                              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+                              aria-label="GW High"
+                            />
                           )}
                           {sc.isGwLow && (
-                            <ArrowDown className="w-3.5 h-3.5 text-rose-400" aria-label="GW Low" />
+                            <ArrowDown
+                              className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"
+                              aria-label="GW Low"
+                            />
                           )}
                           <span
                             className={`font-mono-num text-base font-bold ${
                               sc.isGwHigh
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : sc.isGwLow
-                                ? 'text-rose-400'
-                                : 'text-white'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-slate-900 dark:text-white'
                             }`}
                           >
                             {sc.value ?? '—'}
@@ -277,16 +294,16 @@ export function GameweeksView({
                         </div>
                       </div>
 
-                      <div className="h-2 rounded-full bg-slate-800/90 overflow-hidden">
+                      <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800/90 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-transform duration-200 ${
                             sc.isGwHigh
-                              ? 'bg-emerald-400'
+                              ? 'bg-emerald-500 dark:bg-emerald-400'
                               : sc.isGwLow
-                              ? 'bg-rose-400'
+                              ? 'bg-rose-500 dark:bg-rose-400'
                               : isPinned
-                              ? 'bg-sky-400'
-                              : 'bg-slate-500'
+                              ? 'bg-sky-500 dark:bg-sky-400'
+                              : 'bg-slate-400 dark:bg-slate-500'
                           }`}
                           style={{ width: `${pct}%` }}
                         />
@@ -313,15 +330,15 @@ export function GameweeksView({
             return (
               <div
                 key={month.monthIdx}
-                className="bg-[#131C2E] border border-slate-800/80 rounded-2xl overflow-hidden flex flex-col"
+                className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden flex flex-col shadow-xs dark:shadow-none"
               >
-                <div className="px-5 py-3.5 border-b border-slate-800 bg-[#0F1728] flex items-baseline justify-between gap-3">
+                <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0F1728] flex items-baseline justify-between gap-3">
                   <div className="flex items-baseline gap-2.5">
-                    <h2 className="font-display text-2xl font-bold text-white leading-none">
+                    <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white leading-none">
                       {month.monthName}
                     </h2>
                     {month.startGw !== null && month.endGw !== null && (
-                      <span className="font-mono-num text-xs text-slate-400">
+                      <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
                         GW {month.startGw}–{month.endGw}
                       </span>
                     )}
@@ -331,13 +348,13 @@ export function GameweeksView({
                     onClick={() =>
                       setExpandedMonthIdx(isExpanded ? null : month.monthIdx)
                     }
-                    className="min-h-[36px] px-2.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded"
+                    className="min-h-[36px] px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded"
                   >
                     {isExpanded ? 'Show podium' : `All ${ranked.length}`}
                   </button>
                 </div>
 
-                <div className="divide-y divide-slate-800/60 flex-1">
+                <div className="divide-y divide-slate-200/70 dark:divide-slate-800/60 flex-1">
                   {visibleRows.map((sc) => {
                     const mgr = season.managers[sc.colIndex];
 
@@ -346,11 +363,11 @@ export function GameweeksView({
                         key={sc.colIndex}
                         type="button"
                         onClick={() => mgr && onSelectManager(mgr)}
-                        className={`w-full min-h-[52px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-800/35 transition-colors ${
+                        className={`w-full min-h-[52px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors ${
                           sc.isSeasonHigh
-                            ? 'bg-amber-400/10'
+                            ? 'bg-amber-50 dark:bg-amber-400/10'
                             : sc.isSeasonLow
-                            ? 'bg-rose-500/10'
+                            ? 'bg-rose-50 dark:bg-rose-500/10'
                             : ''
                         }`}
                       >
@@ -359,19 +376,21 @@ export function GameweeksView({
                             {sc.medal ? (
                               <MedalIcon tier={sc.medal} size={18} />
                             ) : (
-                              <span className="text-xs text-slate-600 font-mono-num">—</span>
+                              <span className="text-xs text-slate-400 dark:text-slate-600 font-mono-num">
+                                —
+                              </span>
                             )}
                           </span>
-                          <span className="text-sm font-semibold text-white truncate">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                             {sc.name}
                           </span>
                           {sc.isSeasonHigh && (
-                            <span className="text-[11px] font-semibold text-amber-300 whitespace-nowrap">
+                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
                               Best Month
                             </span>
                           )}
                           {sc.isSeasonLow && (
-                            <span className="text-[11px] font-semibold text-rose-300 whitespace-nowrap">
+                            <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 whitespace-nowrap">
                               Lowest Month
                             </span>
                           )}
@@ -379,10 +398,10 @@ export function GameweeksView({
                         <span
                           className={`font-mono-num text-base font-bold shrink-0 ${
                             sc.isSeasonHigh
-                              ? 'text-amber-300'
+                              ? 'text-amber-700 dark:text-amber-300'
                               : sc.isSeasonLow
-                              ? 'text-rose-300'
-                              : 'text-white'
+                              ? 'text-rose-600 dark:text-rose-300'
+                              : 'text-slate-900 dark:text-white'
                           }`}
                         >
                           {sc.value}
@@ -400,37 +419,37 @@ export function GameweeksView({
       {/* MODE 3: Classic Full Season Matrix (Upgraded with Sticky Frozen Left Column) */}
       {subMode === 'matrix' && (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <span>Tap a manager header to highlight their column · Scroll horizontally on mobile</span>
             {highlightCol !== null && (
               <button
                 type="button"
                 onClick={() => setHighlightCol(null)}
-                className="text-emerald-400 hover:text-emerald-300 font-medium whitespace-nowrap"
+                className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 font-medium whitespace-nowrap"
               >
                 Clear highlight
               </button>
             )}
           </div>
 
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-2xl overflow-hidden">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs dark:shadow-none">
             <div className="overflow-x-auto max-h-[74dvh]">
               <table className="w-full border-collapse text-center min-w-[640px]">
                 <thead>
-                  <tr className="bg-[#0F1728] border-b border-slate-700/80">
-                    <th className="sticky left-0 top-0 z-30 bg-[#0F1728] px-3 py-3 text-left text-xs font-semibold text-slate-300 border-r border-slate-800 w-24">
+                  <tr className="bg-slate-100 dark:bg-[#0F1728] border-b border-slate-200 dark:border-slate-700/80">
+                    <th className="sticky left-0 top-0 z-30 bg-slate-100 dark:bg-[#0F1728] px-3 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800 w-24">
                       {season.config.shortLabel}
                     </th>
                     {season.managers.map((mgr) => {
                       const isColHi = highlightCol === mgr.colIndex;
                       const rankColor =
                         mgr.rank === 1
-                          ? 'text-amber-400'
+                          ? 'text-amber-600 dark:text-amber-400'
                           : mgr.rank === 2
-                          ? 'text-slate-200'
+                          ? 'text-slate-600 dark:text-slate-200'
                           : mgr.rank === 3
-                          ? 'text-orange-400'
-                          : 'text-slate-400';
+                          ? 'text-orange-600 dark:text-orange-400'
+                          : 'text-slate-500 dark:text-slate-400';
 
                       return (
                         <th
@@ -438,14 +457,16 @@ export function GameweeksView({
                           onClick={() =>
                             setHighlightCol(isColHi ? null : mgr.colIndex)
                           }
-                          className={`sticky top-0 z-20 px-2.5 py-2.5 cursor-pointer select-none transition-colors border-r border-slate-800/60 last:border-r-0 ${
-                            isColHi ? 'bg-emerald-500/20' : 'bg-[#0F1728] hover:bg-slate-800/80'
+                          className={`sticky top-0 z-20 px-2.5 py-2.5 cursor-pointer select-none transition-colors border-r border-slate-200/80 dark:border-slate-800/60 last:border-r-0 ${
+                            isColHi
+                              ? 'bg-emerald-100 dark:bg-emerald-500/20'
+                              : 'bg-slate-100 dark:bg-[#0F1728] hover:bg-slate-200/70 dark:hover:bg-slate-800/80'
                           }`}
                         >
                           <div className={`font-mono-num text-[11px] font-bold ${rankColor}`}>
                             #{mgr.rank}
                           </div>
-                          <div className="text-xs font-semibold text-white truncate max-w-[82px] mx-auto">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[82px] mx-auto">
                             {mgr.name}
                           </div>
                           {isFull && (
@@ -453,8 +474,12 @@ export function GameweeksView({
                               className="mt-1 font-mono-num text-[11px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
                               aria-label={`${mgr.gwHighs} GW highs, ${mgr.gwLows} GW lows`}
                             >
-                              <span className="text-emerald-400">▲{mgr.gwHighs}</span>
-                              <span className="text-rose-400">▼{mgr.gwLows}</span>
+                              <span className="text-emerald-700 dark:text-emerald-400">
+                                ▲{mgr.gwHighs}
+                              </span>
+                              <span className="text-rose-600 dark:text-rose-400">
+                                ▼{mgr.gwLows}
+                              </span>
                             </div>
                           )}
                           <div className="mt-0.5 flex justify-center">
@@ -472,18 +497,20 @@ export function GameweeksView({
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-slate-800/60 font-mono-num text-xs">
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60 font-mono-num text-xs">
                   {/* Average Row (Full seasons) */}
                   {isFull && (
-                    <tr className="bg-[#16233B] border-b border-slate-700/80">
-                      <td className="sticky left-0 z-10 bg-[#16233B] px-3 py-2.5 text-left font-sans font-semibold text-sky-300 border-r border-slate-800">
+                    <tr className="bg-sky-50/90 dark:bg-[#16233B] border-b border-slate-200 dark:border-slate-700/80">
+                      <td className="sticky left-0 z-10 bg-sky-50 dark:bg-[#16233B] px-3 py-2.5 text-left font-sans font-semibold text-sky-800 dark:text-sky-300 border-r border-slate-200 dark:border-slate-800">
                         Average
                       </td>
                       {season.managers.map((mgr) => (
                         <td
                           key={mgr.colIndex}
-                          className={`px-2 py-2.5 font-semibold text-sky-200 border-r border-slate-800/50 last:border-r-0 ${
-                            highlightCol === mgr.colIndex ? 'bg-emerald-500/15' : ''
+                          className={`px-2 py-2.5 font-semibold text-sky-900 dark:text-sky-200 border-r border-slate-200/60 dark:border-slate-800/50 last:border-r-0 ${
+                            highlightCol === mgr.colIndex
+                              ? 'bg-emerald-100/70 dark:bg-emerald-500/15'
+                              : ''
                           }`}
                         >
                           {mgr.avgGw !== null ? mgr.avgGw.toFixed(2) : '—'}
@@ -494,15 +521,17 @@ export function GameweeksView({
 
                   {/* Form Row (26/27 live season) */}
                   {season.id === '2627' && (
-                    <tr className="bg-[#141F36] border-b border-slate-700/80">
-                      <td className="sticky left-0 z-10 bg-[#141F36] px-3 py-2.5 text-left font-sans font-semibold text-slate-300 border-r border-slate-800">
+                    <tr className="bg-emerald-50/60 dark:bg-[#141F36] border-b border-slate-200 dark:border-slate-700/80">
+                      <td className="sticky left-0 z-10 bg-emerald-50 dark:bg-[#141F36] px-3 py-2.5 text-left font-sans font-semibold text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800">
                         Form (4)
                       </td>
                       {season.managers.map((mgr) => (
                         <td
                           key={mgr.colIndex}
-                          className={`px-2 py-2.5 font-semibold text-emerald-300 border-r border-slate-800/50 last:border-r-0 ${
-                            highlightCol === mgr.colIndex ? 'bg-emerald-500/15' : ''
+                          className={`px-2 py-2.5 font-semibold text-emerald-700 dark:text-emerald-300 border-r border-slate-200/60 dark:border-slate-800/50 last:border-r-0 ${
+                            highlightCol === mgr.colIndex
+                              ? 'bg-emerald-100/70 dark:bg-emerald-500/15'
+                              : ''
                           }`}
                         >
                           {mgr.formTotal ?? '—'}
@@ -526,26 +555,26 @@ export function GameweeksView({
                                 key={`gw-${gwRow.gw}`}
                                 className={gwRow.played ? '' : 'opacity-40'}
                               >
-                                <td className="sticky left-0 z-10 bg-[#131C2E] px-3 py-2 text-left text-slate-400 border-r border-slate-800 whitespace-nowrap">
+                                <td className="sticky left-0 z-10 bg-white dark:bg-[#131C2E] px-3 py-2 text-left text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                                   GW {gwRow.gw}
                                 </td>
                                 {gwRow.scores.map((sc) => {
                                   const isColHi = highlightCol === sc.colIndex;
                                   const cellTone = sc.isSeasonHigh
-                                    ? 'bg-emerald-500/20 text-emerald-300 font-bold ring-1 ring-inset ring-emerald-400/70'
+                                    ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold ring-1 ring-inset ring-emerald-500/70 dark:ring-emerald-400/70'
                                     : sc.isSeasonLow
-                                    ? 'bg-rose-500/20 text-rose-300 font-bold ring-1 ring-inset ring-rose-400/70'
+                                    ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 font-bold ring-1 ring-inset ring-rose-500/70 dark:ring-rose-400/70'
                                     : sc.isGwHigh
-                                    ? 'text-emerald-400 font-semibold'
+                                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
                                     : sc.isGwLow
-                                    ? 'text-rose-400 font-semibold'
-                                    : 'text-slate-200';
+                                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                    : 'text-slate-800 dark:text-slate-200';
                                   return (
                                     <td
                                       key={sc.colIndex}
-                                      className={`px-2 py-2 border-r border-slate-800/40 last:border-r-0 whitespace-nowrap ${cellTone} ${
+                                      className={`px-2 py-2 border-r border-slate-200/60 dark:border-slate-800/40 last:border-r-0 whitespace-nowrap ${cellTone} ${
                                         isColHi && !sc.isSeasonHigh && !sc.isSeasonLow
-                                          ? 'bg-emerald-500/10'
+                                          ? 'bg-emerald-50 dark:bg-emerald-500/10'
                                           : ''
                                       }`}
                                     >
@@ -563,8 +592,8 @@ export function GameweeksView({
                               </tr>,
                               ...(isLatest2627
                                 ? [
-                                    <tr key="vs-2526" className="bg-[#182236]">
-                                      <td className="sticky left-0 z-10 bg-[#182236] px-3 py-2 text-left font-sans text-[11px] text-slate-400 border-r border-slate-800 whitespace-nowrap">
+                                    <tr key="vs-2526" className="bg-slate-50 dark:bg-[#182236]">
+                                      <td className="sticky left-0 z-10 bg-slate-50 dark:bg-[#182236] px-3 py-2 text-left font-sans text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                                         vs 25/26
                                       </td>
                                       {season.managers.map((mgr) => {
@@ -572,15 +601,15 @@ export function GameweeksView({
                                         return (
                                           <td
                                             key={mgr.colIndex}
-                                            className={`px-2 py-2 border-r border-slate-800/40 last:border-r-0 ${d.className}`}
+                                            className={`px-2 py-2 border-r border-slate-200/60 dark:border-slate-800/40 last:border-r-0 ${d.className}`}
                                           >
                                             {d.text}
                                           </td>
                                         );
                                       })}
                                     </tr>,
-                                    <tr key="vs-champ" className="bg-[#182236]">
-                                      <td className="sticky left-0 z-10 bg-[#182236] px-3 py-2 text-left font-sans text-[11px] text-slate-400 border-r border-slate-800 whitespace-nowrap">
+                                    <tr key="vs-champ" className="bg-slate-50 dark:bg-[#182236]">
+                                      <td className="sticky left-0 z-10 bg-slate-50 dark:bg-[#182236] px-3 py-2 text-left font-sans text-[11px] text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                                         vs Ali (25/26)
                                       </td>
                                       {season.managers.map((mgr) => {
@@ -588,7 +617,7 @@ export function GameweeksView({
                                         return (
                                           <td
                                             key={mgr.colIndex}
-                                            className={`px-2 py-2 border-r border-slate-800/40 last:border-r-0 ${d.className}`}
+                                            className={`px-2 py-2 border-r border-slate-200/60 dark:border-slate-800/40 last:border-r-0 ${d.className}`}
                                           >
                                             {d.text}
                                           </td>
@@ -601,27 +630,27 @@ export function GameweeksView({
                           }),
                           <tr
                             key={`mon-${month.monthIdx}`}
-                            className="bg-[#1B273F] font-semibold"
+                            className="bg-slate-100/90 dark:bg-[#1B273F] font-semibold"
                           >
-                            <td className="sticky left-0 z-10 bg-[#1B273F] px-3 py-2.5 text-left font-sans text-slate-200 border-r border-slate-800">
+                            <td className="sticky left-0 z-10 bg-slate-100 dark:bg-[#1B273F] px-3 py-2.5 text-left font-sans text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
                               {month.monthName}
                             </td>
                             {month.scores.map((sc) => {
                               const medalClass = sc.isSeasonHigh
-                                ? 'bg-amber-400/25 text-amber-200 ring-1 ring-inset ring-amber-400'
+                                ? 'bg-amber-200/80 dark:bg-amber-400/25 text-amber-900 dark:text-amber-200 ring-1 ring-inset ring-amber-500 dark:ring-amber-400'
                                 : sc.isSeasonLow
-                                ? 'bg-rose-500/25 text-rose-200 ring-1 ring-inset ring-rose-400'
+                                ? 'bg-rose-200/80 dark:bg-rose-500/25 text-rose-900 dark:text-rose-200 ring-1 ring-inset ring-rose-500 dark:ring-rose-400'
                                 : sc.medal === 'gold'
-                                ? 'bg-amber-500/15 text-amber-300'
+                                ? 'bg-amber-100/90 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
                                 : sc.medal === 'silver'
-                                ? 'bg-slate-400/15 text-slate-100'
+                                ? 'bg-slate-200/80 dark:bg-slate-400/15 text-slate-800 dark:text-slate-100'
                                 : sc.medal === 'bronze'
-                                ? 'bg-orange-500/15 text-orange-300'
-                                : 'text-slate-300';
+                                ? 'bg-orange-100/90 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300'
+                                : 'text-slate-700 dark:text-slate-300';
                               return (
                                 <td
                                   key={sc.colIndex}
-                                  className={`px-2 py-2.5 border-r border-slate-800/50 last:border-r-0 whitespace-nowrap ${medalClass}`}
+                                  className={`px-2 py-2.5 border-r border-slate-200/70 dark:border-slate-800/50 last:border-r-0 whitespace-nowrap ${medalClass}`}
                                 >
                                   {sc.value !== null ? sc.value : '—'}
                                 </td>
@@ -633,27 +662,27 @@ export function GameweeksView({
                     : season.months.map((month) => (
                         <tr
                           key={`mon-only-${month.monthIdx}`}
-                          className="bg-[#162035] font-semibold"
+                          className="bg-slate-50/90 dark:bg-[#162035] font-semibold"
                         >
-                          <td className="sticky left-0 z-10 bg-[#162035] px-3 py-2.5 text-left font-sans text-slate-200 border-r border-slate-800">
+                          <td className="sticky left-0 z-10 bg-slate-50 dark:bg-[#162035] px-3 py-2.5 text-left font-sans text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
                             {month.monthName}
                           </td>
                           {month.scores.map((sc) => {
                             const medalClass = sc.isSeasonHigh
-                              ? 'bg-amber-400/25 text-amber-200 ring-1 ring-inset ring-amber-400'
+                              ? 'bg-amber-200/80 dark:bg-amber-400/25 text-amber-900 dark:text-amber-200 ring-1 ring-inset ring-amber-500 dark:ring-amber-400'
                               : sc.isSeasonLow
-                              ? 'bg-rose-500/25 text-rose-200 ring-1 ring-inset ring-rose-400'
+                              ? 'bg-rose-200/80 dark:bg-rose-500/25 text-rose-900 dark:text-rose-200 ring-1 ring-inset ring-rose-500 dark:ring-rose-400'
                               : sc.medal === 'gold'
-                              ? 'bg-amber-500/15 text-amber-300'
+                              ? 'bg-amber-100/90 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
                               : sc.medal === 'silver'
-                              ? 'bg-slate-400/15 text-slate-100'
+                              ? 'bg-slate-200/80 dark:bg-slate-400/15 text-slate-800 dark:text-slate-100'
                               : sc.medal === 'bronze'
-                              ? 'bg-orange-500/15 text-orange-300'
-                              : 'text-slate-400';
+                              ? 'bg-orange-100/90 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300'
+                              : 'text-slate-600 dark:text-slate-400';
                             return (
                               <td
                                 key={sc.colIndex}
-                                className={`px-2 py-2.5 border-r border-slate-800/50 last:border-r-0 ${medalClass}`}
+                                className={`px-2 py-2.5 border-r border-slate-200/70 dark:border-slate-800/50 last:border-r-0 ${medalClass}`}
                               >
                                 {sc.value !== null ? sc.value : '—'}
                               </td>
@@ -663,15 +692,17 @@ export function GameweeksView({
                       ))}
 
                   {/* Total Row */}
-                  <tr className="bg-[#0F1728] border-t-2 border-emerald-500/50 font-bold">
-                    <td className="sticky left-0 z-10 bg-[#0F1728] px-3 py-3 text-left font-sans text-white border-r border-slate-800">
+                  <tr className="bg-slate-100 dark:bg-[#0F1728] border-t-2 border-emerald-500/60 dark:border-emerald-500/50 font-bold">
+                    <td className="sticky left-0 z-10 bg-slate-100 dark:bg-[#0F1728] px-3 py-3 text-left font-sans text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-800">
                       Total
                     </td>
                     {season.managers.map((mgr) => (
                       <td
                         key={mgr.colIndex}
-                        className={`px-2 py-3 text-white text-sm border-r border-slate-800/50 last:border-r-0 ${
-                          highlightCol === mgr.colIndex ? 'bg-emerald-500/20 text-emerald-300' : ''
+                        className={`px-2 py-3 text-slate-900 dark:text-white text-sm border-r border-slate-200/70 dark:border-slate-800/50 last:border-r-0 ${
+                          highlightCol === mgr.colIndex
+                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                            : ''
                         }`}
                       >
                         {mgr.totalPoints > 0 ? mgr.totalPoints : '—'}

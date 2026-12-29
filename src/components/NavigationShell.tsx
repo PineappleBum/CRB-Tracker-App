@@ -1,6 +1,7 @@
-import { Award, CalendarDays, ChevronDown, Lock, LogOut, Shield, Trophy } from 'lucide-react';
+import { Award, CalendarDays, ChevronDown, Lock, LogOut, Moon, Shield, Sun, Trophy } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { SEASON_CONFIGS, SEASON_ORDER, SeasonId } from '../data/seasonsData';
+import type { ThemeMode } from '../App';
 
 export type MainTab = 'standings' | 'gameweeks' | 'cups' | 'records';
 
@@ -10,6 +11,8 @@ interface NavigationShellProps {
   selectedSeason: SeasonId;
   onSeasonSelect: (season: SeasonId) => void;
   onOpenSeasonPicker: () => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   user: User | null;
   isAdmin: boolean;
   authBusy: boolean;
@@ -32,6 +35,8 @@ export function NavigationShell({
   selectedSeason,
   onSeasonSelect,
   onOpenSeasonPicker,
+  theme,
+  onToggleTheme,
   user,
   isAdmin,
   authBusy,
@@ -41,17 +46,18 @@ export function NavigationShell({
   children,
 }: NavigationShellProps) {
   const seasonLabel = SEASON_CONFIGS[selectedSeason].shortLabel;
+  const isDark = theme === 'dark';
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#0B111E] text-slate-100">
-      {/* Desktop Header: strict 3-zone Top Bar Contract */}
-      <header className="hidden md:block sticky top-0 z-30 bg-[#0B111E]/95 backdrop-blur-md border-b border-slate-800/80">
+    <div className="min-h-dvh flex flex-col bg-slate-50 dark:bg-[#0B111E] text-slate-900 dark:text-slate-100 transition-colors">
+      {/* Desktop Header */}
+      <header className="hidden md:block sticky top-0 z-30 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-element brand wordmark */}
           <button
             type="button"
             onClick={() => onTabChange('standings')}
-            className="font-display text-2xl font-bold tracking-wide text-white whitespace-nowrap shrink-0 hover:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded"
+            className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-white whitespace-nowrap shrink-0 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded"
           >
             CRB Draft Tracker
           </button>
@@ -65,25 +71,36 @@ export function NavigationShell({
                   key={item.id}
                   type="button"
                   onClick={() => onTabChange(item.id)}
-                  className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded ${
-                    active ? 'text-white' : 'text-slate-400 hover:text-slate-100'
+                  className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded ${
+                    active
+                      ? 'text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute left-0 right-0 -bottom-[15px] h-0.5 bg-emerald-400" />
+                    <span className="absolute left-0 right-0 -bottom-[15px] h-0.5 bg-emerald-600 dark:bg-emerald-400" />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action (Season selector) */}
-          <div className="shrink-0">
+          {/* Zone 3: Theme toggle + Season selector */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#131C2E] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <button
               type="button"
               onClick={onOpenSeasonPicker}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold text-sm flex items-center gap-2 whitespace-nowrap shrink-0 hover:bg-emerald-400 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 font-semibold text-sm flex items-center gap-2 whitespace-nowrap shrink-0 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <span className="font-mono-num">{seasonLabel}</span>
               <span>Season</span>
@@ -94,31 +111,41 @@ export function NavigationShell({
       </header>
 
       {/* Mobile Compact Top Bar (48px height, sticky cap safe) */}
-      <header className="md:hidden sticky top-0 z-30 bg-[#0B111E]/95 backdrop-blur-md border-b border-slate-800/80 pt-safe">
-        <div className="px-4 h-12 flex items-center justify-between gap-3">
+      <header className="md:hidden sticky top-0 z-30 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 pt-safe">
+        <div className="px-4 h-12 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onTabChange('standings')}
-            className="font-display text-xl font-bold tracking-wide text-white whitespace-nowrap shrink-0 focus-visible:outline-none"
+            className="font-display text-xl font-bold tracking-wide text-slate-900 dark:text-white whitespace-nowrap shrink-0 focus-visible:outline-none"
           >
             CRB Draft
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenSeasonPicker}
-            aria-label={`Current season ${seasonLabel}, tap to switch season`}
-            className="min-h-[44px] px-3 -mr-1 flex items-center gap-1.5 text-sm font-semibold text-emerald-400 hover:text-emerald-300 active:opacity-80 transition-opacity whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg"
-          >
-            <span className="font-mono-num">{seasonLabel}</span>
-            <ChevronDown className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:opacity-80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              {isDark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSeasonPicker}
+              aria-label={`Current season ${seasonLabel}, tap to switch season`}
+              className="min-h-[44px] px-2.5 -mr-1 flex items-center gap-1 text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 active:opacity-80 transition-opacity whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+            >
+              <span className="font-mono-num">{seasonLabel}</span>
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Desktop Quick Season Switcher Strip (Non-sticky workspace toolbar, hidden on Records) */}
       {activeTab !== 'records' && (
-        <div className="hidden md:block border-b border-slate-800/60 bg-[#0E1627]">
+        <div className="hidden md:block border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/80 dark:bg-[#0E1627]">
           <div className="max-w-7xl mx-auto px-6 py-2 flex items-center justify-between gap-4">
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
               {SEASON_ORDER.map((id) => {
@@ -128,10 +155,10 @@ export function NavigationShell({
                     key={id}
                     type="button"
                     onClick={() => onSeasonSelect(id)}
-                    className={`min-h-[36px] px-3.5 py-1.5 rounded-md font-mono-num text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`min-h-[36px] px-3.5 py-1.5 rounded-md font-mono-num text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       active
-                        ? 'bg-slate-800 text-emerald-400'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                        ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/40'
                     }`}
                   >
                     {SEASON_CONFIGS[id].shortLabel}
@@ -139,7 +166,7 @@ export function NavigationShell({
                 );
               })}
             </div>
-            <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
+            <span className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
               {SEASON_CONFIGS[selectedSeason].title}
             </span>
           </div>
@@ -151,21 +178,27 @@ export function NavigationShell({
         <div className="flex-1">{children}</div>
 
         {/* Quiet Footer with Discreet Admin Sign-In */}
-        <footer className="mt-10 pt-5 border-t border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
+        <footer className="mt-10 pt-5 border-t border-slate-200 dark:border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-500">
           <span>CRB Draft League · 18/19 – 26/27</span>
 
           <div className="flex items-center flex-wrap gap-3">
-            {authError && <span className="text-rose-400">{authError}</span>}
+            {authError && <span className="text-rose-600 dark:text-rose-400">{authError}</span>}
             {user ? (
               <div className="flex items-center gap-3">
-                <span className={isAdmin ? 'text-emerald-400 font-medium' : 'text-slate-400'}>
+                <span
+                  className={
+                    isAdmin
+                      ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }
+                >
                   {isAdmin ? `Admin (${user.email})` : `${user.email} · View only`}
                 </span>
                 <button
                   type="button"
                   disabled={authBusy}
                   onClick={onSignOut}
-                  className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors rounded-lg"
+                  className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors rounded-lg"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
@@ -176,7 +209,7 @@ export function NavigationShell({
                 type="button"
                 disabled={authBusy}
                 onClick={onSignIn}
-                className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors rounded-lg"
+                className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors rounded-lg"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>{authBusy ? 'Signing in...' : 'Admin Sign In'}</span>
@@ -189,7 +222,7 @@ export function NavigationShell({
       {/* Mobile Fixed Bottom Tab Bar (56px height + safe area) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B111E]/95 backdrop-blur-md border-t border-slate-800/90 pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 pb-safe"
       >
         <div className="grid grid-cols-4 h-14 items-center">
           {NAV_ITEMS.map((item) => {
@@ -200,8 +233,10 @@ export function NavigationShell({
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:bg-slate-800/40 ${
-                  active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800/40 ${
+                  active
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
                 aria-current={active ? 'page' : undefined}
               >

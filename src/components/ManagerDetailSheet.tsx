@@ -12,10 +12,10 @@ interface ManagerDetailSheetProps {
 }
 
 function formatDiff(val: number | null): { text: string; colorClass: string } {
-  if (val === null) return { text: '—', colorClass: 'text-slate-500' };
-  if (val > 0) return { text: `+${val}`, colorClass: 'text-emerald-400' };
-  if (val < 0) return { text: `${val}`, colorClass: 'text-rose-400' };
-  return { text: '0', colorClass: 'text-slate-300' };
+  if (val === null) return { text: '—', colorClass: 'text-slate-400 dark:text-slate-500' };
+  if (val > 0) return { text: `+${val}`, colorClass: 'text-emerald-600 dark:text-emerald-400' };
+  if (val < 0) return { text: `${val}`, colorClass: 'text-rose-600 dark:text-rose-400' };
+  return { text: '0', colorClass: 'text-slate-600 dark:text-slate-300' };
 }
 
 export function ManagerDetailSheet({
@@ -59,42 +59,42 @@ export function ManagerDetailSheet({
 
   const rankColor =
     manager.rank === 1
-      ? 'text-amber-400'
+      ? 'text-amber-600 dark:text-amber-400'
       : manager.rank === 2
-      ? 'text-slate-200'
+      ? 'text-slate-600 dark:text-slate-200'
       : manager.rank === 3
-      ? 'text-orange-400'
-      : 'text-emerald-400';
+      ? 'text-orange-600 dark:text-orange-400'
+      : 'text-emerald-700 dark:text-emerald-400';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-black/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-black/60 dark:bg-black/70 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`${manager.name} season breakdown`}
     >
       <div
-        className="w-full md:max-w-lg max-h-[88dvh] md:max-h-none md:h-dvh flex flex-col bg-[#11192B] border-t md:border-t-0 md:border-l border-slate-800 rounded-t-3xl md:rounded-none shadow-2xl animate-sheet-up overflow-hidden"
+        className="w-full md:max-w-lg max-h-[88dvh] md:max-h-none md:h-dvh flex flex-col bg-white dark:bg-[#11192B] border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-none shadow-2xl animate-sheet-up overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile grab bar */}
         <div className="md:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1.5 rounded-full bg-slate-700" />
+          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
 
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-800/80 flex items-start justify-between gap-3">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800/80 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-baseline gap-2.5">
               <span className={`font-display text-3xl font-bold leading-none ${rankColor}`}>
                 {ordinal(manager.rank)}
               </span>
-              <h2 className="font-display text-3xl font-bold tracking-wide text-white truncate leading-none">
+              <h2 className="font-display text-3xl font-bold tracking-wide text-slate-900 dark:text-white truncate leading-none">
                 {manager.name}
               </h2>
             </div>
-            <p className="text-xs text-slate-400 mt-1.5 truncate">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 truncate">
               {manager.teamName ? `${manager.teamName} · ` : ''}
               {season.config.title}
             </p>
@@ -105,10 +105,10 @@ export function ManagerDetailSheet({
               type="button"
               onClick={() => onTogglePin(manager.name)}
               aria-label={isPinned ? 'Unpin manager' : 'Pin manager to highlight'}
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isPinned
-                  ? 'bg-emerald-500/15 text-emerald-400'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70'
               }`}
               title={isPinned ? 'Pinned manager' : 'Pin your team'}
             >
@@ -118,7 +118,7 @@ export function ManagerDetailSheet({
               type="button"
               onClick={onClose}
               aria-label="Close manager details"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <X className="w-5 h-5" />
             </button>
@@ -128,29 +128,29 @@ export function ManagerDetailSheet({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6 pb-safe">
           {/* Core 4-stat summary grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-800/70 rounded-xl overflow-hidden border border-slate-800">
-            <div className="bg-[#152036] p-3.5">
-              <div className="text-xs text-slate-400">Total Points</div>
-              <div className="font-mono-num text-2xl font-bold text-white mt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800/70 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-500 dark:text-slate-400">Total Points</div>
+              <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-white mt-1">
                 {manager.totalPoints}
               </div>
             </div>
-            <div className="bg-[#152036] p-3.5">
-              <div className="text-xs text-slate-400">Avg / GW</div>
-              <div className="font-mono-num text-2xl font-bold text-slate-100 mt-1">
+            <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-500 dark:text-slate-400">Avg / GW</div>
+              <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
                 {manager.avgGw !== null ? manager.avgGw.toFixed(2) : '—'}
               </div>
             </div>
-            <div className="bg-[#152036] p-3.5">
-              <div className="text-xs text-slate-400">GW High / Low</div>
+            <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-500 dark:text-slate-400">GW High / Low</div>
               <div className="font-mono-num text-lg font-bold mt-1.5 flex items-center gap-2.5">
                 {season.config.type === 'full' ? (
                   <>
-                    <span className="text-emerald-400 inline-flex items-center gap-0.5">
+                    <span className="text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-0.5">
                       <ArrowUp className="w-3.5 h-3.5" />
                       {manager.gwHighs}
                     </span>
-                    <span className="text-rose-400 inline-flex items-center gap-0.5">
+                    <span className="text-rose-600 dark:text-rose-400 inline-flex items-center gap-0.5">
                       <ArrowDown className="w-3.5 h-3.5" />
                       {manager.gwLows}
                     </span>
@@ -160,8 +160,8 @@ export function ManagerDetailSheet({
                 )}
               </div>
             </div>
-            <div className="bg-[#152036] p-3.5">
-              <div className="text-xs text-slate-400">MoTM</div>
+            <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+              <div className="text-xs text-slate-500 dark:text-slate-400">MoTM</div>
               <div className="mt-2">
                 <MotmCounts
                   golds={manager.golds}
@@ -177,34 +177,34 @@ export function ManagerDetailSheet({
           {/* 26/27 Live Pace & Last-4 Form */}
           {season.id === '2627' && (
             <section className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-slate-200">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                 Form &amp; Season Pace (After GW {season.playedGws})
               </h3>
-              <div className="grid grid-cols-3 gap-px bg-slate-800/70 rounded-xl overflow-hidden border border-slate-800">
-                <div className="bg-[#152036] p-3.5">
-                  <div className="text-xs text-slate-400">Last 4 GWs</div>
-                  <div className="font-mono-num text-xl font-bold text-white mt-1">
+              <div className="grid grid-cols-3 gap-px bg-slate-200 dark:bg-slate-800/70 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+                <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Last 4 GWs</div>
+                  <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
                     {manager.formTotal ?? '—'}
                   </div>
-                  <div className="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="mt-2 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
                         manager.formTier === 'elite'
-                          ? 'bg-emerald-400'
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
                           : manager.formTier === 'good'
-                          ? 'bg-lime-400'
+                          ? 'bg-lime-500 dark:bg-lime-400'
                           : manager.formTier === 'mid'
-                          ? 'bg-amber-400'
+                          ? 'bg-amber-500 dark:bg-amber-400'
                           : manager.formTier === 'poor'
-                          ? 'bg-orange-400'
-                          : 'bg-rose-400'
+                          ? 'bg-orange-500 dark:bg-orange-400'
+                          : 'bg-rose-500 dark:bg-rose-400'
                       }`}
                       style={{ width: `${manager.formPct}%` }}
                     />
                   </div>
                 </div>
-                <div className="bg-[#152036] p-3.5">
-                  <div className="text-xs text-slate-400">vs Own 25/26</div>
+                <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">vs Own 25/26</div>
                   <div className={`font-mono-num text-xl font-bold mt-1 ${vsLast.colorClass}`}>
                     {vsLast.text}
                   </div>
@@ -212,8 +212,8 @@ export function ManagerDetailSheet({
                     {manager.vsLastSeasonDiff === null ? 'New in 26/27' : 'Same stage'}
                   </div>
                 </div>
-                <div className="bg-[#152036] p-3.5">
-                  <div className="text-xs text-slate-400">vs 25/26 Champ</div>
+                <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">vs 25/26 Champ</div>
                   <div className={`font-mono-num text-xl font-bold mt-1 ${vsChamp.colorClass}`}>
                     {vsChamp.text}
                   </div>
@@ -229,14 +229,14 @@ export function ManagerDetailSheet({
           {managerGwEntries.length > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-baseline justify-between">
-                <h3 className="text-sm font-semibold text-slate-200">
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                   Gameweek Scoring Trend
                 </h3>
-                <span className="text-xs text-slate-400 font-mono-num">
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
                   Avg {overallAvg.toFixed(1)}
                 </span>
               </div>
-              <div className="bg-[#152036] border border-slate-800 rounded-xl p-4">
+              <div className="bg-slate-50 dark:bg-[#152036] border border-slate-200 dark:border-slate-800 rounded-xl p-4">
                 <svg
                   viewBox={`0 0 ${Math.max(managerGwEntries.length * 20, 280)} 110`}
                   className="w-full h-28 overflow-visible"
@@ -250,7 +250,7 @@ export function ManagerDetailSheet({
                       x2={Math.max(managerGwEntries.length * 20, 280)}
                       y1={92 - (overallAvg / maxChartScore) * 80}
                       y2={92 - (overallAvg / maxChartScore) * 80}
-                      stroke="#475569"
+                      stroke="#94A3B8"
                       strokeWidth="1"
                       strokeDasharray="3 3"
                     />
@@ -264,10 +264,10 @@ export function ManagerDetailSheet({
                     const x = idx * slotW + (slotW - barW) / 2;
                     const y = 92 - barHeight;
                     const fill = item.entry.isGwHigh
-                      ? '#34D399'
+                      ? '#10B981'
                       : item.entry.isGwLow
-                      ? '#F87171'
-                      : '#475569';
+                      ? '#F43F5E'
+                      : '#64748B';
 
                     return (
                       <g key={item.gw}>
@@ -287,7 +287,7 @@ export function ManagerDetailSheet({
                             y={107}
                             textAnchor="middle"
                             fontSize="9"
-                            fill="#94A3B8"
+                            fill="#64748B"
                             fontFamily="JetBrains Mono, monospace"
                           >
                             {item.gw}
@@ -297,7 +297,7 @@ export function ManagerDetailSheet({
                     );
                   })}
                 </svg>
-                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                   <span>Green = GW High · Red = GW Low</span>
                   <span>Dashed = Season Avg</span>
                 </div>
@@ -307,8 +307,10 @@ export function ManagerDetailSheet({
 
           {/* Monthly Totals */}
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-slate-200">Monthly Totals</h3>
-            <div className="divide-y divide-slate-800/70 border border-slate-800 rounded-xl bg-[#152036] overflow-hidden">
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              Monthly Totals
+            </h3>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-[#152036] overflow-hidden">
               {manager.monthlyScores
                 .filter((m) => m.score !== null)
                 .map((m) => (
@@ -317,23 +319,23 @@ export function ManagerDetailSheet({
                     className="px-4 py-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <span className="text-sm font-medium text-slate-100">
+                      <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
                         {m.monthName}
                       </span>
                       {m.startGw !== null && m.endGw !== null && (
-                        <span className="text-xs text-slate-400 ml-2 font-mono-num">
+                        <span className="text-xs text-slate-500 dark:text-slate-400 ml-2 font-mono-num">
                           GW {m.startGw}–{m.endGw}
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       {m.isSeasonHigh && (
-                        <span className="text-xs font-medium text-amber-300">
+                        <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
                           Season Best
                         </span>
                       )}
                       {m.isSeasonLow && (
-                        <span className="text-xs font-medium text-rose-400">
+                        <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
                           Season Low
                         </span>
                       )}
@@ -342,7 +344,7 @@ export function ManagerDetailSheet({
                           <MedalIcon tier={m.medal} size={18} />
                         </span>
                       )}
-                      <span className="font-mono-num text-sm font-bold text-white w-10 text-right">
+                      <span className="font-mono-num text-sm font-bold text-slate-900 dark:text-white w-10 text-right">
                         {m.score}
                       </span>
                     </div>
@@ -354,7 +356,7 @@ export function ManagerDetailSheet({
           {/* Gameweek-by-Gameweek Log (Reverse chronological) */}
           {managerGwEntries.length > 0 && (
             <section className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-slate-200">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                 Gameweek Log (Latest First)
               </h3>
               <div className="grid grid-cols-2 gap-2">
@@ -366,29 +368,35 @@ export function ManagerDetailSheet({
                         ? 'bg-emerald-500/15 border-emerald-500/60'
                         : item.entry.isSeasonLow
                         ? 'bg-rose-500/15 border-rose-500/60'
-                        : 'bg-[#152036] border-slate-800/80'
+                        : 'bg-slate-50 dark:bg-[#152036] border-slate-200 dark:border-slate-800/80'
                     }`}
                   >
                     <div>
-                      <div className="font-mono-num text-xs font-semibold text-slate-300">
+                      <div className="font-mono-num text-xs font-semibold text-slate-700 dark:text-slate-300">
                         GW {item.gw}
                       </div>
                       <div className="text-[11px] text-slate-500">{item.monthName}</div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {item.entry.isGwHigh && (
-                        <ArrowUp className="w-3.5 h-3.5 text-emerald-400" aria-label="GW High" />
+                        <ArrowUp
+                          className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+                          aria-label="GW High"
+                        />
                       )}
                       {item.entry.isGwLow && (
-                        <ArrowDown className="w-3.5 h-3.5 text-rose-400" aria-label="GW Low" />
+                        <ArrowDown
+                          className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"
+                          aria-label="GW Low"
+                        />
                       )}
                       <span
                         className={`font-mono-num text-base font-bold ${
                           item.entry.isGwHigh
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-700 dark:text-emerald-300'
                             : item.entry.isGwLow
-                            ? 'text-rose-300'
-                            : 'text-white'
+                            ? 'text-rose-600 dark:text-rose-300'
+                            : 'text-slate-900 dark:text-white'
                         }`}
                       >
                         {item.entry.value ?? '—'}

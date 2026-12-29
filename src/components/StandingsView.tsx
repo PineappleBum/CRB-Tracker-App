@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronRight, Pin, Plus } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
+import { CUP_SEASONS, CupSide } from '../data/seasonsData';
 import { ComputedSeason, ManagerSeasonStats } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
@@ -17,27 +18,32 @@ interface StandingsViewProps {
 }
 
 function formatDiff(val: number | null): { text: string; className: string } {
-  if (val === null) return { text: '—', className: 'text-slate-500' };
-  if (val > 0) return { text: `+${val}`, className: 'text-emerald-400' };
-  if (val < 0) return { text: `${val}`, className: 'text-rose-400' };
-  return { text: '0', className: 'text-slate-400' };
+  if (val === null) return { text: '—', className: 'text-slate-400 dark:text-slate-500' };
+  if (val > 0) return { text: `+${val}`, className: 'text-emerald-700 dark:text-emerald-400' };
+  if (val < 0) return { text: `${val}`, className: 'text-rose-600 dark:text-rose-400' };
+  return { text: '0', className: 'text-slate-500 dark:text-slate-400' };
 }
 
 function getFormBarColor(tier: ManagerSeasonStats['formTier']): string {
   switch (tier) {
     case 'elite':
-      return 'bg-emerald-400';
+      return 'bg-emerald-500 dark:bg-emerald-400';
     case 'good':
-      return 'bg-lime-400';
+      return 'bg-lime-500 dark:bg-lime-400';
     case 'mid':
-      return 'bg-amber-400';
+      return 'bg-amber-500 dark:bg-amber-400';
     case 'poor':
-      return 'bg-orange-400';
+      return 'bg-orange-500 dark:bg-orange-400';
     case 'cold':
-      return 'bg-rose-400';
+      return 'bg-rose-500 dark:bg-rose-400';
     default:
-      return 'bg-slate-600';
+      return 'bg-slate-400 dark:bg-slate-600';
   }
+}
+
+function getSideAggregate(side: CupSide): number | null {
+  if (!side.legs || side.legs.length === 0 || side.legs.includes(null)) return null;
+  return side.legs.reduce<number>((sum, leg) => sum + (leg ?? 0), 0);
 }
 
 export function StandingsView({
@@ -87,25 +93,94 @@ export function StandingsView({
     return [...season.managers].sort((a, b) => b.golds - a.golds || b.silvers - a.silvers)[0];
   }, [season.managers]);
 
+  const latestCompletedMotm = useMemo(() => {
+    if (!isLive) return null;
+    const fullMonthNames: Record<string, string> = {
+      Aug: 'August',
+      Sept: 'September',
+      Oct: 'October',
+      Nov: 'November',
+      Dec: 'December',
+      Jan: 'January',
+      Feb: 'February',
+      Mar: 'March',
+      Apr: 'April',
+      May: 'May',
+    };
+    const completedMonths = season.months.filter(
+      (m) => m.hasData && m.endGw !== null && m.endGw <= season.playedGws
+    );
+    const latest = completedMonths[completedMonths.length - 1];
+    if (!latest) return null;
+    const winners = latest.scores.filter((s) => s.medal === 'gold' && s.value !== null);
+    if (winners.length === 0) return null;
+    return {
+      monthName: fullMonthNames[latest.monthName] || latest.monthName,
+      startGw: latest.startGw,
+      endGw: latest.endGw,
+      managers: winners.map((w) => w.name),
+      score: winners[0].value!,
+    };
+  }, [season.months, season.playedGws, isLive]);
+
+  const cupWinners = useMemo(() => {
+    const seasonCups = CUP_SEASONS[season.id];
+    if (!seasonCups) return null;
+    const resolveManagerName = (side: CupSide): string => {
+      if (side.team) {
+        const matched = season.managers.find(
+          (m) => m.teamName && m.teamName.toLowerCase() === side.team!.toLowerCase()
+        );
+        if (matched) return matched.name;
+      }
+      return side.mgr ?? side.team ?? 'TBD';
+    };
+
+    return Object.entries(seasonCups).map(([cupName, comp]) => {
+      const rounds = comp.rounds ?? [];
+      if (rounds.length === 0) {
+        return { name: cupName, winner: 'TBD', decided: false };
+      }
+      const finalRound = rounds[rounds.length - 1];
+      const finalTie = finalRound.ties[0];
+      if (!finalTie) {
+        return { name: cupName, winner: 'TBD', decided: false };
+      }
+      const totalA = getSideAggregate(finalTie.a);
+      const totalB = getSideAggregate(finalTie.b);
+      if (totalA === null || totalB === null || totalA === totalB) {
+        return { name: cupName, winner: 'TBD', decided: false };
+      }
+      const winningSide = totalA > totalB ? finalTie.a : finalTie.b;
+      return {
+        name: cupName,
+        winner: resolveManagerName(winningSide),
+        decided: true,
+      };
+    });
+  }, [season.id, season.managers]);
+
   const sortOptions: { key: SortKey; label: string }[] = [
     { key: 'rank', label: 'Table' },
     ...(isLive ? [{ key: 'form' as SortKey, label: 'Form' }] : []),
     { key: 'motm', label: 'MoTM' },
   ];
 
+  const hasSixCards = isLive && Boolean(latestCompletedMotm) && Boolean(cupWinners);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Season Hero Header */}
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-wide text-white leading-none text-balance">
+          <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-wide text-slate-900 dark:text-white leading-none text-balance">
             {season.config.title}
           </h1>
-          <div className="mt-2 flex items-center flex-wrap gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-400">
+          <div className="mt-2 flex items-center flex-wrap gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             <span>{season.config.managers.length} managers</span>
             <span aria-hidden="true">·</span>
             {isLive ? (
-              <span className="text-emerald-400 font-medium">
+              <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                 Live after GW {season.playedGws} of {season.totalGws}
               </span>
             ) : season.config.type === 'monthly' ? (
@@ -116,7 +191,9 @@ export function StandingsView({
             {pinnedManager && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-slate-300">Pinned: {pinnedManager}</span>
+                <span className="text-slate-800 dark:text-slate-300 font-medium">
+                  Pinned: {pinnedManager}
+                </span>
               </>
             )}
           </div>
@@ -127,7 +204,7 @@ export function StandingsView({
             <button
               type="button"
               onClick={onOpenScoreEntry}
-              className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} />
               <span>Add GW {Math.min(38, season.playedGws + 1)}</span>
@@ -136,7 +213,7 @@ export function StandingsView({
           <button
             type="button"
             onClick={onGoToGameweeks}
-            className="min-h-[44px] px-4 py-2 rounded-lg bg-[#152036] border border-slate-800 text-sm font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="min-h-[44px] px-4 py-2 rounded-lg bg-white dark:bg-[#152036] border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {season.config.type === 'full' ? `GW ${season.playedGws} Scores` : 'Monthly Breakdown'}
           </button>
@@ -144,7 +221,7 @@ export function StandingsView({
             <button
               type="button"
               onClick={onGoToCups}
-              className="min-h-[44px] px-4 py-2 rounded-lg bg-[#152036] border border-slate-800 text-sm font-medium text-amber-300 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-white dark:bg-[#152036] border border-slate-200 dark:border-slate-800 text-sm font-medium text-amber-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Cup Brackets
             </button>
@@ -154,8 +231,8 @@ export function StandingsView({
 
       {/* COVID Notice for 19/20 */}
       {season.config.isCovid && (
-        <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-sm text-amber-200">
-          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 flex items-start gap-3 text-sm text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <span>
             Monthly data stops after February due to the COVID-19 pause. Final totals and league
             positions shown below are official.
@@ -163,124 +240,207 @@ export function StandingsView({
         </div>
       )}
 
-      {/* 4-Column KPI Summary Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-          <div className="text-xs text-slate-400">{isLive ? 'League Leader' : 'Season Champion'}</div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-display text-2xl font-bold text-white truncate">
+      {/* Compact Symmetrical KPI Summary Strip */}
+      <section
+        className={`grid grid-cols-2 gap-2.5 ${
+          hasSixCards ? 'md:grid-cols-3' : 'lg:grid-cols-4'
+        }`}
+      >
+        {/* 1. League Leader / Season Champion */}
+        <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+            {isLive ? 'League Leader' : 'Season Champion'}
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
               {leader?.name ?? '—'}
             </span>
-            <span className="font-mono-num text-lg font-bold text-amber-400 shrink-0">
+            <span className="font-mono-num text-base font-bold text-amber-600 dark:text-amber-400 shrink-0">
               {leader?.totalPoints ?? '—'}
             </span>
           </div>
-          <div className="text-xs text-slate-400 mt-1 font-mono-num">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
             {leader?.avgGw ? `Avg ${leader.avgGw.toFixed(2)} / GW` : 'Official total'}
           </div>
         </div>
 
+        {/* 2. Hottest Form (Live) or Most MoTM (Archive) */}
         {isLive && bestFormMgr ? (
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Hottest Form (Last 4)</div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-display text-2xl font-bold text-white truncate">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Hottest Form (Last 4)
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
                 {bestFormMgr.name}
               </span>
-              <span className="font-mono-num text-lg font-bold text-emerald-400 shrink-0">
+              <span className="font-mono-num text-base font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
                 {bestFormMgr.formTotal}
               </span>
             </div>
-            <div className="text-xs text-slate-400 mt-1 font-mono-num">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
               GW {season.last4Gws[0]}–{season.last4Gws[season.last4Gws.length - 1]}
             </div>
           </div>
         ) : (
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Most MoTM</div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-display text-2xl font-bold text-white truncate">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Most MoTM
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
                 {mostGoldsMgr?.name ?? '—'}
               </span>
-              <span className="font-mono-num text-lg font-bold text-amber-300 inline-flex items-center gap-1 shrink-0">
-                <MedalIcon tier="gold" size={16} />
+              <span className="font-mono-num text-base font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 shrink-0">
+                <MedalIcon tier="gold" size={14} />
                 <span>{mostGoldsMgr?.golds ?? 0}</span>
               </span>
             </div>
-            <div className="mt-1.5">
+            <div className="mt-1">
               <MotmCounts
                 golds={mostGoldsMgr?.golds ?? 0}
                 silvers={mostGoldsMgr?.silvers ?? 0}
                 bronzes={mostGoldsMgr?.bronzes ?? 0}
-                size={13}
+                size={12}
                 compact
               />
             </div>
           </div>
         )}
 
+        {/* 3. Latest MoTM (Live only) */}
+        {isLive && latestCompletedMotm && (
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Latest MoTM · {latestCompletedMotm.monthName}
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
+                {latestCompletedMotm.managers.join(', ')}
+              </span>
+              <span className="font-mono-num text-base font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 shrink-0">
+                <MedalIcon tier="gold" size={14} />
+                <span>{latestCompletedMotm.score}</span>
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
+              GW {latestCompletedMotm.startGw}–{latestCompletedMotm.endGw}
+            </div>
+          </div>
+        )}
+
+        {/* 4. Season Best GW / Highest Month */}
         {season.seasonGwHigh ? (
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Season Best GW</div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-display text-2xl font-bold text-white truncate">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Season Best GW
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
                 {season.seasonGwHigh.managers.join(', ')}
               </span>
-              <span className="font-mono-num text-lg font-bold text-emerald-400 shrink-0">
+              <span className="font-mono-num text-base font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
                 {season.seasonGwHigh.score}
               </span>
             </div>
-            <div className="text-xs text-slate-400 mt-1 font-mono-num">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
               Gameweek {season.seasonGwHigh.gw}
             </div>
           </div>
         ) : (
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Highest Month</div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-display text-2xl font-bold text-white truncate">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Highest Month
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
                 {season.seasonMonthHigh?.managers.join(', ') ?? '—'}
               </span>
-              <span className="font-mono-num text-lg font-bold text-amber-300 shrink-0">
+              <span className="font-mono-num text-base font-bold text-amber-700 dark:text-amber-300 shrink-0">
                 {season.seasonMonthHigh?.score ?? '—'}
               </span>
             </div>
-            <div className="text-xs text-slate-400 mt-1">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {season.seasonMonthHigh?.monthName ?? '—'}
             </div>
           </div>
         )}
 
+        {/* 5. Season Lowest GW / Lowest Month */}
         {season.seasonGwLow ? (
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Season Lowest GW</div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-display text-2xl font-bold text-white truncate">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Season Lowest GW
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
                 {season.seasonGwLow.managers.join(', ')}
               </span>
-              <span className="font-mono-num text-lg font-bold text-rose-400 shrink-0">
+              <span className="font-mono-num text-base font-bold text-rose-600 dark:text-rose-400 shrink-0">
                 {season.seasonGwLow.score}
               </span>
             </div>
-            <div className="text-xs text-slate-400 mt-1 font-mono-num">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono-num">
               Gameweek {season.seasonGwLow.gw}
             </div>
           </div>
         ) : (
-          <div className="bg-[#131C2E] border border-slate-800/80 rounded-xl p-4">
-            <div className="text-xs text-slate-400">Lowest Month</div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-display text-2xl font-bold text-white truncate">
+          <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Lowest Month
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
                 {season.seasonMonthLow?.managers.join(', ') ?? '—'}
               </span>
-              <span className="font-mono-num text-lg font-bold text-rose-400 shrink-0">
+              <span className="font-mono-num text-base font-bold text-rose-600 dark:text-rose-400 shrink-0">
                 {season.seasonMonthLow?.score ?? '—'}
               </span>
             </div>
-            <div className="text-xs text-slate-400 mt-1">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {season.seasonMonthLow?.monthName ?? '—'}
             </div>
           </div>
+        )}
+
+        {/* 6. Cup Winners (26/27 & any season with cups) */}
+        {isLive && cupWinners && (
+          <button
+            type="button"
+            onClick={() => onGoToCups?.()}
+            className="text-left bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 hover:border-amber-400/70 dark:hover:border-amber-400/40 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                Cup Winners
+              </span>
+              <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            </div>
+            <div className="mt-1.5 space-y-1">
+              {cupWinners.map((cup) => (
+                <div
+                  key={cup.name}
+                  className="flex items-baseline justify-between gap-1.5 text-[11px] leading-tight"
+                >
+                  <span
+                    className="text-slate-600 dark:text-slate-400 truncate"
+                    title={cup.name}
+                  >
+                    {cup.name}
+                  </span>
+                  <span
+                    className={`font-semibold shrink-0 ${
+                      cup.decided
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-slate-400 dark:text-slate-500 font-mono-num'
+                    }`}
+                  >
+                    {cup.winner}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </button>
         )}
       </section>
 
@@ -288,17 +448,17 @@ export function StandingsView({
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-bold tracking-wide text-white leading-none">
+            <h2 className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-white leading-none">
               League Standings
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
               Tap any manager for gameweek chart, monthly totals, and pace breakdown
             </p>
           </div>
 
           {/* Interactive Sort Segmented Control */}
           <div
-            className="inline-flex items-center p-1 rounded-xl bg-[#131C2E] border border-slate-800 self-start sm:self-auto"
+            className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800 self-start sm:self-auto"
             role="group"
             aria-label="Sort standings"
           >
@@ -309,10 +469,10 @@ export function StandingsView({
                   key={opt.key}
                   type="button"
                   onClick={() => setSortBy(opt.key)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     active
-                      ? 'bg-slate-800 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {opt.label}
@@ -323,26 +483,28 @@ export function StandingsView({
         </div>
 
         {/* Mobile & Tablet Touch List (< lg) */}
-        <div className="lg:hidden bg-[#131C2E] border border-slate-800/80 rounded-2xl divide-y divide-slate-800/70 overflow-hidden">
+        <div className="lg:hidden bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl divide-y divide-slate-200/80 dark:divide-slate-800/70 overflow-hidden shadow-xs dark:shadow-none">
           {sortedManagers.map((mgr) => {
             const isPinned = pinnedManager === mgr.name;
             const diffLast = formatDiff(mgr.vsLastSeasonDiff);
             const rankColor =
               mgr.rank === 1
-                ? 'text-amber-400'
+                ? 'text-amber-600 dark:text-amber-400'
                 : mgr.rank === 2
-                ? 'text-slate-200'
+                ? 'text-slate-600 dark:text-slate-200'
                 : mgr.rank === 3
-                ? 'text-orange-400'
-                : 'text-slate-400';
+                ? 'text-orange-600 dark:text-orange-400'
+                : 'text-slate-500 dark:text-slate-400';
 
             return (
               <button
                 key={mgr.colIndex}
                 type="button"
                 onClick={() => onSelectManager(mgr)}
-                className={`w-full min-h-[76px] px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors active:bg-slate-800/60 focus-visible:outline-none focus-visible:bg-slate-800/60 ${
-                  isPinned ? 'bg-emerald-500/[0.08]' : 'hover:bg-slate-800/30'
+                className={`w-full min-h-[76px] px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors active:bg-slate-100 dark:active:bg-slate-800/60 focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800/60 ${
+                  isPinned
+                    ? 'bg-emerald-50 dark:bg-emerald-500/[0.08]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/30'
                 }`}
               >
                 {/* Rank + Manager Info */}
@@ -354,24 +516,33 @@ export function StandingsView({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[15px] font-semibold text-white truncate">
+                      <span className="text-[15px] font-semibold text-slate-900 dark:text-white truncate">
                         {mgr.name}
                       </span>
                       {isPinned && (
-                        <Pin className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-label="Pinned" />
+                        <Pin
+                          className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                          aria-label="Pinned"
+                        />
                       )}
                     </div>
                     {mgr.teamName && (
-                      <div className="text-xs text-slate-400 truncate">{mgr.teamName}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {mgr.teamName}
+                      </div>
                     )}
-                    <div className="mt-1 flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-400 font-mono-num">
+                    <div className="mt-1 flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400 font-mono-num">
                       <span>Avg {mgr.avgGw !== null ? mgr.avgGw.toFixed(1) : '—'}</span>
                       {season.config.type === 'full' && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span>
-                            <span className="text-emerald-400">▲{mgr.gwHighs}</span>{' '}
-                            <span className="text-rose-400">▼{mgr.gwLows}</span>
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              ▲{mgr.gwHighs}
+                            </span>{' '}
+                            <span className="text-rose-600 dark:text-rose-400">
+                              ▼{mgr.gwLows}
+                            </span>
                           </span>
                         </>
                       )}
@@ -389,10 +560,13 @@ export function StandingsView({
                     {isLive && (
                       <div className="mt-2 flex items-center gap-3">
                         <div className="flex items-center gap-2 flex-1 max-w-[140px]">
-                          <span className="text-[11px] text-slate-400 shrink-0">
-                            Form <span className="font-mono-num text-slate-200">{mgr.formTotal}</span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                            Form{' '}
+                            <span className="font-mono-num text-slate-800 dark:text-slate-200 font-semibold">
+                              {mgr.formTotal}
+                            </span>
                           </span>
-                          <div className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${getFormBarColor(mgr.formTier)}`}
                               style={{ width: `${mgr.formPct}%` }}
@@ -413,12 +587,12 @@ export function StandingsView({
                 {/* Right Points + Chevron */}
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    <div className="font-mono-num text-xl font-bold text-white leading-none">
+                    <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white leading-none">
                       {mgr.totalPoints}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1">pts</div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                  <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500" />
                 </div>
               </button>
             );
@@ -426,10 +600,10 @@ export function StandingsView({
         </div>
 
         {/* Desktop Full-Width League Table (>= lg) */}
-        <div className="hidden lg:block bg-[#131C2E] border border-slate-800/80 rounded-2xl overflow-hidden">
+        <div className="hidden lg:block bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs dark:shadow-none">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-800 bg-[#0F1728] text-xs font-semibold text-slate-400">
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0F1728] text-xs font-semibold text-slate-600 dark:text-slate-400">
                 <th className="py-3.5 pl-5 pr-3 w-14">Pos</th>
                 <th className="py-3.5 px-3">Manager</th>
                 <th className="py-3.5 px-3 text-right">Total</th>
@@ -450,19 +624,19 @@ export function StandingsView({
                 <th className="py-3.5 pl-2 pr-5 w-10"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
               {sortedManagers.map((mgr) => {
                 const isPinned = pinnedManager === mgr.name;
                 const diffLast = formatDiff(mgr.vsLastSeasonDiff);
                 const diffChamp = formatDiff(mgr.vsChampDiff);
                 const rankColor =
                   mgr.rank === 1
-                    ? 'text-amber-400'
+                    ? 'text-amber-600 dark:text-amber-400'
                     : mgr.rank === 2
-                    ? 'text-slate-200'
+                    ? 'text-slate-600 dark:text-slate-200'
                     : mgr.rank === 3
-                    ? 'text-orange-400'
-                    : 'text-slate-400';
+                    ? 'text-orange-600 dark:text-orange-400'
+                    : 'text-slate-500 dark:text-slate-400';
 
                 return (
                   <tr
@@ -470,8 +644,8 @@ export function StandingsView({
                     onClick={() => onSelectManager(mgr)}
                     className={`cursor-pointer transition-colors ${
                       isPinned
-                        ? 'bg-emerald-500/[0.08] hover:bg-emerald-500/[0.12]'
-                        : 'hover:bg-slate-800/40'
+                        ? 'bg-emerald-50 hover:bg-emerald-100/70 dark:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12]'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     }`}
                   >
                     <td className={`py-4 pl-5 pr-3 font-mono-num text-base font-bold ${rankColor}`}>
@@ -479,28 +653,35 @@ export function StandingsView({
                     </td>
                     <td className="py-4 px-3">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white text-sm">{mgr.name}</span>
+                        <span className="font-semibold text-slate-900 dark:text-white text-sm">
+                          {mgr.name}
+                        </span>
                         {isPinned && (
-                          <Pin className="w-3.5 h-3.5 text-emerald-400" aria-label="Pinned" />
+                          <Pin
+                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+                            aria-label="Pinned"
+                          />
                         )}
                       </div>
                       {mgr.teamName && (
-                        <div className="text-xs text-slate-400 mt-0.5">{mgr.teamName}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          {mgr.teamName}
+                        </div>
                       )}
                     </td>
-                    <td className="py-4 px-3 text-right font-mono-num text-base font-bold text-white">
+                    <td className="py-4 px-3 text-right font-mono-num text-base font-bold text-slate-900 dark:text-white">
                       {mgr.totalPoints}
                     </td>
-                    <td className="py-4 px-3 text-right font-mono-num text-sm text-slate-300">
+                    <td className="py-4 px-3 text-right font-mono-num text-sm text-slate-700 dark:text-slate-300">
                       {mgr.avgGw !== null ? mgr.avgGw.toFixed(2) : '—'}
                     </td>
                     {isLive && (
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-2.5">
-                          <span className="font-mono-num text-sm font-semibold text-slate-200 w-9">
+                          <span className="font-mono-num text-sm font-semibold text-slate-800 dark:text-slate-200 w-9">
                             {mgr.formTotal ?? '—'}
                           </span>
-                          <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div className="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${getFormBarColor(mgr.formTier)}`}
                               style={{ width: `${mgr.formPct}%` }}
@@ -525,9 +706,11 @@ export function StandingsView({
                     )}
                     {season.config.type === 'full' && (
                       <td className="py-4 px-3 text-right font-mono-num text-sm whitespace-nowrap">
-                        <span className="text-emerald-400">▲{mgr.gwHighs}</span>
-                        <span className="text-slate-600 mx-1.5">/</span>
-                        <span className="text-rose-400">▼{mgr.gwLows}</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          ▲{mgr.gwHighs}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-600 mx-1.5">/</span>
+                        <span className="text-rose-600 dark:text-rose-400">▼{mgr.gwLows}</span>
                       </td>
                     )}
                     <td className="py-4 px-3 text-right whitespace-nowrap">
@@ -539,7 +722,7 @@ export function StandingsView({
                       />
                     </td>
                     <td className="py-4 pl-2 pr-5 text-right">
-                      <ChevronRight className="w-4 h-4 text-slate-500 inline-block" />
+                      <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 inline-block" />
                     </td>
                   </tr>
                 );
