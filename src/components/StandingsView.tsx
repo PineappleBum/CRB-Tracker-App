@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronRight, Pin, Plus } from 'lucide-react';
 import { ComputedSeason, ManagerSeasonStats } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
-type SortKey = 'rank' | 'avg' | 'form' | 'motm';
+type SortKey = 'rank' | 'form' | 'motm';
 
 interface StandingsViewProps {
   season: ComputedSeason;
@@ -59,9 +59,6 @@ export function StandingsView({
   const sortedManagers = useMemo(() => {
     const list = [...season.managers];
     list.sort((a, b) => {
-      if (effectiveSort === 'avg') {
-        return (b.avgGw ?? 0) - (a.avgGw ?? 0);
-      }
       if (effectiveSort === 'form') {
         return (b.formTotal ?? 0) - (a.formTotal ?? 0);
       }
@@ -92,7 +89,6 @@ export function StandingsView({
 
   const sortOptions: { key: SortKey; label: string }[] = [
     { key: 'rank', label: 'Table' },
-    { key: 'avg', label: 'Avg GW' },
     ...(isLive ? [{ key: 'form' as SortKey, label: 'Form' }] : []),
     { key: 'motm', label: 'MoTM' },
   ];
