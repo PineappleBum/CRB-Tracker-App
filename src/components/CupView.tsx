@@ -13,6 +13,7 @@ interface CupViewProps {
   selectedSeason: SeasonId;
   seasonCups?: Record<string, CupCompetition>;
   isAdmin: boolean;
+  notice?: string | null;
   onJumpToSeason: (season: SeasonId) => void;
   onEditCup?: (cupKey: EditableCupKey) => void;
 }
@@ -137,6 +138,15 @@ function MatchCard({ tie, compact = false }: { tie: CupTie; compact?: boolean })
   );
 }
 
+function getDefaultRoundIndex(rounds: CupCompetition['rounds']): number {
+  if (!rounds || rounds.length === 0) return 0;
+  for (let i = rounds.length - 1; i >= 0; i--) {
+    const hasTeam = rounds[i].ties.some((t) => Boolean(t.a.team || t.b.team));
+    if (hasTeam) return i;
+  }
+  return 0;
+}
+
 function CompetitionBracket({
   name,
   competition,
@@ -149,13 +159,12 @@ function CompetitionBracket({
   onEdit?: () => void;
 }) {
   const rounds = competition.rounds ?? [];
-  const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(
-    Math.max(0, rounds.length - 1)
-  );
+  const defaultIdx = getDefaultRoundIndex(rounds);
+  const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(defaultIdx);
 
   useEffect(() => {
-    setSelectedRoundIdx(Math.max(0, rounds.length - 1));
-  }, [name, rounds.length]);
+    setSelectedRoundIdx(defaultIdx);
+  }, [name, defaultIdx]);
 
   const activeRound = rounds[selectedRoundIdx];
 
@@ -320,6 +329,7 @@ export function CupView({
   selectedSeason,
   seasonCups,
   isAdmin,
+  notice,
   onJumpToSeason,
   onEditCup,
 }: CupViewProps) {
@@ -407,6 +417,13 @@ export function CupView({
           })}
         </div>
       </div>
+
+      {notice && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/35 text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       {currentComp && (
         <CompetitionBracket

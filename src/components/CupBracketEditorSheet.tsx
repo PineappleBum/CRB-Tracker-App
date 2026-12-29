@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteDoc,
   doc,
+  getDoc,
   serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { Check, RotateCcw, Trophy, X } from 'lucide-react';
+import { AlertCircle, Check, RotateCcw, Trophy, X } from 'lucide-react';
 import { normalizeName } from '../data/seasonsData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import {
@@ -26,13 +27,27 @@ interface CupBracketEditorSheetProps {
   open: boolean;
   cupKey: EditableCupKey | null;
   cloudCups: Partial<Record<EditableCupKey, CupBracketRecord>>;
+  onSaved?: (message: string) => void;
   onClose: () => void;
+}
+
+function logFirestorePermissionError(
+  error: unknown,
+  operationType: OperationType,
+  path: string
+) {
+  try {
+    handleFirestoreError(error, operationType, path);
+  } catch {
+    // handleFirestoreError logs rich JSON context before throwing; keep UI alive to show errorMsg
+  }
 }
 
 export function CupBracketEditorSheet({
   open,
   cupKey,
   cloudCups,
+  onSaved,
   onClose,
 }: CupBracketEditorSheetProps) {
   const [draft, setDraft] = useState<CupBracketRecord | null>(null);
@@ -45,9 +60,13 @@ export function CupBracketEditorSheet({
 
   const teamOptions = useMemo(() => getSeasonTeamOptions('2627'), []);
 
+  // Keep latest cloudCups in a ref so live snapshots never wipe an in-progress draft
+  const cloudCupsRef = useRef(cloudCups);
+  cloudCupsRef.current = cloudCups;
+
   useEffect(() => {
     if (!open || !cupKey) return;
-    const source = cloudCups[cupKey] ?? getBaselineCupBracket(cupKey);
+    const source = cloudCupsRef.current[cupKey] ?? getBaselineCupBracket(cupKey);
     setDraft({
       ...source,
       qfTeams: [...source.qfTeams],
@@ -58,7 +77,7 @@ export function CupBracketEditorSheet({
     setConfirmReset(false);
     setErrorMsg(null);
     setSavedMsg(null);
-  }, [open, cupKey, cloudCups]);
+  }, [open, cupKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -156,13 +175,17 @@ export function CupBracketEditorSheet({
       return v === 1 || v === 2 ? v : 0;
     });
 
+    const legsPerRound: 1 | 2 = cupKey === 'league_cup' ? 2 : 1;
     const docId = `2627_${cupKey}`;
     const docPath = `cups/${docId}`;
     const ref = doc(db, 'cups', docId);
 
     setSaving(true);
+    let opType = OperationType.CREATE;
     try {
-      if (isInCloud) {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        opType = OperationType.UPDATE;
         await updateDoc(ref, {
           qfTeams: cleanTeams,
           scores: cleanScores,
@@ -171,10 +194,11 @@ export function CupBracketEditorSheet({
           updatedAt: serverTimestamp(),
         });
       } else {
+        opType = OperationType.CREATE;
         await setDoc(ref, {
           seasonId: '2627',
           cupKey,
-          legsPerRound: draft.legsPerRound,
+          legsPerRound,
           qfTeams: cleanTeams,
           scores: cleanScores,
           tieBreakers: cleanTieBreakers,
@@ -184,11 +208,14 @@ export function CupBracketEditorSheet({
           updatedAt: serverTimestamp(),
         });
       }
-      setSavedMsg(`${compName} bracket saved — winners & standings updated live.`);
+      const successText = `${compName} bracket saved — winners & standings updated live.`;
+      setSavedMsg(successText);
+      onSaved?.(successText);
+      onClose();
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.toLowerCase().includes('permission')) {
-        handleFirestoreError(error, isInCloud ? OperationType.UPDATE : OperationType.CREATE, docPath);
+        logFirestorePermissionError(error, opType, docPath);
       }
       setErrorMsg(msg || 'Could not save cup bracket. Please try again.');
     } finally {
@@ -210,15 +237,23 @@ export function CupBracketEditorSheet({
     try {
       await deleteDoc(doc(db, 'cups', docId));
       setConfirmReset(false);
-      setSavedMsg(
+      const resetText =
         cupKey === 'league_cup'
           ? 'League Cup reset to original baseline bracket.'
-          : 'FA Cup bracket cleared.'
-      );
+          : 'FA Cup bracket cleared.';
+      const baseline = getBaselineCupBracket(cupKey);
+      setDraft({
+        ...baseline,
+        qfTeams: [...baseline.qfTeams],
+        scores: [...baseline.scores],
+        tieBreakers: [...baseline.tieBreakers],
+      });
+      setSavedMsg(resetText);
+      onSaved?.(resetText);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.toLowerCase().includes('permission')) {
-        handleFirestoreError(error, OperationType.DELETE, docPath);
+        logFirestorePermissionError(error, OperationType.DELETE, docPath);
       }
       setErrorMsg(msg || 'Could not reset cup bracket.');
     } finally {
@@ -539,49 +574,52 @@ export function CupBracketEditorSheet({
               </div>
             );
           })}
+        </div>
 
+        {/* Sticky Footer with Always-Visible Status & Actions */}
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-[#0E1627] border-t border-slate-200 dark:border-slate-800/80 pb-safe space-y-2.5">
           {errorMsg && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-700 dark:text-rose-300">
-              {errorMsg}
+            <div className="px-3.5 py-2 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="break-words">{errorMsg}</span>
             </div>
           )}
 
           {savedMsg && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
               <Check className="w-4 h-4 shrink-0" />
               <span>{savedMsg}</span>
             </div>
           )}
-        </div>
 
-        {/* Sticky Footer Actions */}
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-[#0E1627] border-t border-slate-200 dark:border-slate-800/80 pb-safe flex items-center gap-2.5">
-          {isInCloud && (
+          <div className="flex items-center gap-2.5">
+            {isInCloud && (
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={saving || resetting}
+                className={`min-h-[48px] px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+                  confirmReset
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-white dark:bg-[#152036] text-rose-600 dark:text-rose-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>
+                  {resetting ? 'Resetting...' : confirmReset ? 'Tap to confirm' : 'Reset'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={handleReset}
+              onClick={handleSave}
               disabled={saving || resetting}
-              className={`min-h-[48px] px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
-                confirmReset
-                  ? 'bg-rose-600 text-white border-rose-600'
-                  : 'bg-white dark:bg-[#152036] text-rose-600 dark:text-rose-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+              className="flex-1 min-h-[48px] px-5 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
-              <RotateCcw className="w-4 h-4" />
-              <span>
-                {resetting ? 'Resetting...' : confirmReset ? 'Tap to confirm' : 'Reset'}
-              </span>
+              {saving ? 'Saving...' : `Save ${compName} Bracket`}
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || resetting}
-            className="flex-1 min-h-[48px] px-5 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-          >
-            {saving ? 'Saving...' : `Save ${compName} Bracket`}
-          </button>
+          </div>
         </div>
       </div>
     </div>

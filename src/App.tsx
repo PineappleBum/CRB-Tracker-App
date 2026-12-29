@@ -66,6 +66,13 @@ export default function App() {
 
   // Admin Cup Bracket Editor Sheet state
   const [cupEditorKey, setCupEditorKey] = useState<EditableCupKey | null>(null);
+  const [cupNotice, setCupNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!cupNotice) return;
+    const timer = window.setTimeout(() => setCupNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [cupNotice]);
 
   const [pinnedManager, setPinnedManager] = useState<string | null>(() => {
     try {
@@ -313,6 +320,7 @@ export default function App() {
           selectedSeason={selectedSeason}
           seasonCups={resolvedSeasonCups}
           isAdmin={isAdmin}
+          notice={cupNotice}
           onJumpToSeason={(id) => {
             setSelectedSeason(id);
             setActiveTab('cups');
@@ -359,6 +367,7 @@ export default function App() {
           open={cupEditorKey !== null}
           cupKey={cupEditorKey}
           cloudCups={cloudCups}
+          onSaved={(msg) => setCupNotice(msg)}
           onClose={() => setCupEditorKey(null)}
         />
       )}
