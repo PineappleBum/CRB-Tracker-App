@@ -774,7 +774,7 @@ export function PredictionsView({
                       <th className="sticky left-0 z-20 bg-slate-50 dark:bg-[#0E1627] px-2.5 py-3 text-center font-mono-num font-bold w-9 border-r border-slate-200 dark:border-slate-800">
                         #
                       </th>
-                      {computed.managersByCol.map((mgr) => (
+                      {(hasLiveActualTable ? computed.managers : computed.managersByCol).map((mgr) => (
                         <th
                           key={mgr.name}
                           colSpan={2}
@@ -837,7 +837,7 @@ export function PredictionsView({
                             {pos}
                           </td>
 
-                          {computed.managersByCol.map((mgr) => {
+                          {(hasLiveActualTable ? computed.managers : computed.managersByCol).map((mgr) => {
                             const pick = mgr.picks[rowIdx];
                             return (
                               <td
@@ -923,7 +923,7 @@ export function PredictionsView({
                         <td className="sticky left-0 z-10 bg-slate-100 dark:bg-[#0E1627] px-2.5 py-3 text-center text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
                           Tot
                         </td>
-                        {computed.managersByCol.map((mgr) => (
+                        {(hasLiveActualTable ? computed.managers : computed.managersByCol).map((mgr) => (
                           <td
                             key={`tot-${mgr.name}`}
                             colSpan={2}
