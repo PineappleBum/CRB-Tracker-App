@@ -1362,9 +1362,28 @@ export function computeHeadToHead(
   };
 }
 
-export function buildGwRecapText(season: ComputedSeason, gw: number): string {
+export const CRB_TRACKER_APP_URL = 'https://pineapplebum.github.io/CRB-Tracker-App/';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function buildGwRecapText(
+  season: ComputedSeason,
+  gw: number,
+  appUrl: string = CRB_TRACKER_APP_URL
+): string {
   const gwRow = season.gameweeks.find((g) => g.gw === gw && g.played);
-  if (!gwRow) return `${season.config.title} — GW ${gw} Recap`;
+  if (!gwRow) {
+    return appUrl
+      ? `${season.config.title} — GW ${gw} Recap\n\n🔗 View latest data: ${appUrl}`
+      : `${season.config.title} — GW ${gw} Recap`;
+  }
 
   const rankedGw = [...gwRow.scores]
     .filter((s) => s.value !== null)
@@ -1433,5 +1452,24 @@ export function buildGwRecapText(season: ComputedSeason, gw: number): string {
     lines.push(`${i + 1}. ${s.name} — ${s.pts} pts${gap}`);
   });
 
+  if (appUrl) {
+    lines.push('');
+    lines.push(`🔗 View latest data: ${appUrl}`);
+  }
+
   return lines.join('\n');
+}
+
+export function buildGwRecapHtml(
+  season: ComputedSeason,
+  gw: number,
+  appUrl: string = CRB_TRACKER_APP_URL
+): string {
+  const plain = buildGwRecapText(season, gw, '');
+  const htmlBody = plain
+    .split('\n')
+    .map((line) => (line ? escapeHtml(line) : ''))
+    .join('<br />');
+  const safeHref = escapeHtml(appUrl);
+  return `<div>${htmlBody}<br /><br />🔗 <a href="${safeHref}">View latest data</a></div>`;
 }

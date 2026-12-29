@@ -13,6 +13,7 @@ import {
 import {
   ComputedSeason,
   ManagerSeasonStats,
+  buildGwRecapHtml,
   buildGwRecapText,
 } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
@@ -73,20 +74,39 @@ export function GameweeksView({
   }, [season.id, isFull, playedGws]);
 
   const handleCopyRecap = async (gw: number) => {
-    const text = buildGwRecapText(season, gw);
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
+    const plainText = buildGwRecapText(season, gw);
+    const htmlText = buildGwRecapHtml(season, gw);
+    let copied = false;
+
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
       try {
-        document.execCommand('copy');
-      } finally {
-        document.body.removeChild(ta);
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([plainText], { type: 'text/plain' }),
+            'text/html': new Blob([htmlText], { type: 'text/html' }),
+          }),
+        ]);
+        copied = true;
+      } catch {
+        // Fall back to plain text clipboard write
+      }
+    }
+
+    if (!copied) {
+      try {
+        await navigator.clipboard.writeText(plainText);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = plainText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } finally {
+          document.body.removeChild(ta);
+        }
       }
     }
     setCopiedRecap(true);
