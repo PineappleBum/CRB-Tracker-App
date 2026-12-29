@@ -309,5 +309,169 @@ service cloud.firestore {
         && isValidCupId(cupId)
         && isAdmin();
     }
+
+    // --- Predictions Validation Primitives ---
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidPredictionEntryId(entryId) {
+      return isValidId(entryId) && entryId.matches('^[0-9]{4}_[a-z0-9_]{1,40}$');
+    }
+
+    function isValidPredictionSeason(data) {
+      return data.keys().hasAll([
+          'seasonId', 'shortLabel', 'title', 'participants', 'teams', 'locked',
+          'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonId', 'shortLabel', 'title', 'participants', 'teams', 'locked',
+          'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.seasonId is string
+        && data.seasonId.size() == 4
+        && data.seasonId.matches('^[0-9]{4}$')
+        && data.shortLabel is string
+        && data.shortLabel.size() >= 3
+        && data.shortLabel.size() <= 10
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.participants is list
+        && data.participants.size() >= 1
+        && data.participants.size() <= 20
+        && data.participants[0] is string
+        && data.participants[0].size() >= 1
+        && data.participants[0].size() <= 40
+        && data.teams is list
+        && data.teams.size() == 20
+        && data.teams[0] is string
+        && data.teams[0].size() >= 1
+        && data.teams[0].size() <= 40
+        && data.teams.toSet().size() == 20
+        && data.locked is bool
+        && data.visibility is string
+        && data.visibility.size() == 6
+        && data.visibility == 'public'
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPredictionEntry(data) {
+      return data.keys().hasAll([
+          'seasonId', 'participantName', 'picks', 'visibility',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonId', 'participantName', 'picks', 'visibility',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.seasonId is string
+        && data.seasonId.size() == 4
+        && data.seasonId.matches('^[0-9]{4}$')
+        && data.participantName is string
+        && data.participantName.size() >= 1
+        && data.participantName.size() <= 40
+        && data.picks is list
+        && data.picks.size() == 20
+        && data.picks[0] is string
+        && data.picks[0].size() >= 1
+        && data.picks[0].size() <= 40
+        && data.picks.toSet().size() == 20
+        && data.visibility is string
+        && data.visibility.size() == 6
+        && data.visibility == 'public'
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function matchesParentPredictionSeason(data, allowWhenLocked) {
+      let parentPath = /databases/$(database)/documents/predictionSeasons/$(data.seasonId);
+      return exists(parentPath)
+        && (allowWhenLocked || get(parentPath).data.locked == false)
+        && data.participantName in get(parentPath).data.participants
+        && data.picks.hasOnly(get(parentPath).data.teams);
+    }
+
+    // --- Collection: /predictionSeasons/{seasonId} ---
+    // Public read-only config; verified admin-only create, update (including lock/unlock), and delete
+    match /predictionSeasons/{seasonId} {
+      allow get: if isValidSeasonId(seasonId)
+        && (resource == null || existing().visibility == 'public');
+
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isValidPredictionSeason(incoming())
+        && seasonId == incoming().seasonId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isValidPredictionSeason(incoming())
+        && seasonId == incoming().seasonId
+        && incoming().seasonId == existing().seasonId
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'shortLabel', 'title', 'participants', 'teams', 'locked', 'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isAdmin();
+    }
+
+    // --- Collection: /predictionEntries/{entryId} ---
+    // Public read; players can submit/edit while season is unlocked; admin can manage anytime
+    match /predictionEntries/{entryId} {
+      allow get: if isValidPredictionEntryId(entryId)
+        && (resource == null || existing().visibility == 'public');
+
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isVerifiedUser()
+        && isValidPredictionEntryId(entryId)
+        && isValidPredictionEntry(incoming())
+        && entryId.split('_')[0] == incoming().seasonId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && matchesParentPredictionSeason(incoming(), true))
+          || matchesParentPredictionSeason(incoming(), false)
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidPredictionEntryId(entryId)
+        && isValidPredictionEntry(incoming())
+        && entryId.split('_')[0] == incoming().seasonId
+        && incoming().seasonId == existing().seasonId
+        && incoming().participantName == existing().participantName
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['picks', 'updatedBy', 'updatedAt'])
+        && (
+          (isAdmin() && matchesParentPredictionSeason(incoming(), true))
+          || matchesParentPredictionSeason(incoming(), false)
+        );
+
+      allow delete: if isSignedIn()
+        && isValidPredictionEntryId(entryId)
+        && isAdmin();
+    }
   }
 }

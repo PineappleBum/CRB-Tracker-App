@@ -207,6 +207,135 @@
         "updatedAt"
       ]
     },
+    "PredictionSeasonConfig": {
+      "title": "PredictionSeasonConfig",
+      "description": "Admin-configured Premier League table predictions season with participant list, 20 Premier League clubs, and lock state.",
+      "type": "object",
+      "properties": {
+        "seasonId": {
+          "type": "string",
+          "description": "4-digit season identifier (e.g. 2627, 2728).",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "shortLabel": {
+          "type": "string",
+          "description": "Short season label such as 27/28.",
+          "minLength": 3,
+          "maxLength": 10
+        },
+        "title": {
+          "type": "string",
+          "description": "Predictions title for the season.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "participants": {
+          "type": "array",
+          "description": "Ordered list of 1 to 20 participant names taking part in predictions."
+        },
+        "teams": {
+          "type": "array",
+          "description": "Exact list of 20 Premier League club names for this season."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Whether player prediction submissions and edits are locked by the admin."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Read visibility marker for public predictions.",
+          "enum": ["public"],
+          "minLength": 6,
+          "maxLength": 6
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Authenticated admin UID that created or updated this configuration.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "seasonId",
+        "shortLabel",
+        "title",
+        "participants",
+        "teams",
+        "locked",
+        "visibility",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PredictionEntry": {
+      "title": "PredictionEntry",
+      "description": "A participant's submitted 1-20 Premier League table prediction for a season.",
+      "type": "object",
+      "properties": {
+        "seasonId": {
+          "type": "string",
+          "description": "4-digit season identifier matching /predictionSeasons/{seasonId}.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "participantName": {
+          "type": "string",
+          "description": "Participant display name matching one entry in the season's participants list.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "picks": {
+          "type": "array",
+          "description": "Ordered 20-element unique list of clubs from the season's Premier League teams list."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Read visibility marker for public predictions.",
+          "enum": ["public"],
+          "minLength": 6,
+          "maxLength": 6
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Authenticated user UID that last saved this prediction entry.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "seasonId",
+        "participantName",
+        "picks",
+        "visibility",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminRecord": {
       "title": "AdminRecord",
       "description": "Trusted admin marker document keyed by Firebase Auth UID (managed server-side only).",
@@ -235,6 +364,14 @@
     "/cups/{cupId}": {
       "schema": { "$ref": "#/entities/CupBracket" },
       "description": "Live season editable cup bracket documents for League Cup and FA Cup (public read-only, admin-only write)."
+    },
+    "/predictionSeasons/{seasonId}": {
+      "schema": { "$ref": "#/entities/PredictionSeasonConfig" },
+      "description": "Admin-managed Premier League predictions setup per season including participants, 20 PL teams, and lock state."
+    },
+    "/predictionEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/PredictionEntry" },
+      "description": "Submitted 1-20 Premier League predictions per participant; editable by verified signed-in users while season is unlocked and by admin anytime."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

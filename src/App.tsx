@@ -7,10 +7,14 @@ import { GameweeksView } from './components/GameweeksView';
 import { ManagerDetailSheet } from './components/ManagerDetailSheet';
 import { MainTab, NavigationShell } from './components/NavigationShell';
 import { NewSeasonSheet } from './components/NewSeasonSheet';
+import { PredictionEntrySheet } from './components/PredictionEntrySheet';
+import { PredictionSetupSheet } from './components/PredictionSetupSheet';
+import { PredictionsView } from './components/PredictionsView';
 import { RecordsView } from './components/RecordsView';
 import { ScoreEntrySheet } from './components/ScoreEntrySheet';
 import { SeasonPickerSheet } from './components/SeasonPickerSheet';
 import { StandingsView } from './components/StandingsView';
+import { PREDICTION_SEASONS, PREDICTION_SEASON_IDS } from './data/predictionsData';
 import {
   CupCompetition,
   SEASON_CONFIGS,
@@ -39,6 +43,11 @@ import {
   EditableCupKey,
   resolveSeasonCups,
 } from './utils/cupBrackets';
+import {
+  CloudPredictionEntry,
+  CloudPredictionSeasonConfig,
+  resolvePredictionSeason,
+} from './utils/predictions';
 
 const PINNED_STORAGE_KEY = 'crb_draft_pinned_manager';
 const THEME_STORAGE_KEY = 'crb_draft_theme';
@@ -123,6 +132,12 @@ export default function App() {
   const [cloudCupsBySeason, setCloudCupsBySeason] = useState<
     Record<string, Partial<Record<EditableCupKey, CupBracketRecord>>>
   >({});
+  const [cloudPredictionConfigs, setCloudPredictionConfigs] = useState<
+    Record<string, CloudPredictionSeasonConfig>
+  >({});
+  const [cloudPredictionEntriesBySeason, setCloudPredictionEntriesBySeason] = useState<
+    Record<string, CloudPredictionEntry[]>
+  >({});
 
   // Admin Score Entry Sheet state
   const [scoreSheetOpen, setScoreSheetOpen] = useState(false);
@@ -137,6 +152,12 @@ export default function App() {
   const [editingSeasonConfig, setEditingSeasonConfig] = useState<SeasonConfig | null>(null);
   const [seasonNotice, setSeasonNotice] = useState<string | null>(null);
 
+  // Predictions Setup (admin) & Entry (player/admin) Sheet state
+  const [predictionSetupOpen, setPredictionSetupOpen] = useState(false);
+  const [predictionEntryOpen, setPredictionEntryOpen] = useState(false);
+  const [predictionEntryParticipant, setPredictionEntryParticipant] = useState<string | null>(null);
+  const [predictionNotice, setPredictionNotice] = useState<string | null>(null);
+
   useEffect(() => {
     if (!cupNotice) return;
     const timer = window.setTimeout(() => setCupNotice(null), 5000);
@@ -148,6 +169,12 @@ export default function App() {
     const timer = window.setTimeout(() => setSeasonNotice(null), 5000);
     return () => window.clearTimeout(timer);
   }, [seasonNotice]);
+
+  useEffect(() => {
+    if (!predictionNotice) return;
+    const timer = window.setTimeout(() => setPredictionNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [predictionNotice]);
 
   const [pinnedManager, setPinnedManager] = useState<string | null>(() => {
     try {
@@ -323,6 +350,108 @@ export default function App() {
     return unsubscribe;
   }, [authReady]);
 
+  // Subscribe to public Premier League prediction season configs
+  useEffect(() => {
+    if (!authReady) return;
+    const collectionPath = 'predictionSeasons';
+    const predSeasonsQuery = query(
+      collection(db, collectionPath),
+      where('visibility', '==', 'public'),
+      limit(25)
+    );
+
+    const unsubscribe = onSnapshot(
+      predSeasonsQuery,
+      (snapshot) => {
+        const next: Record<string, CloudPredictionSeasonConfig> = {};
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const seasonId = typeof data.seasonId === 'string' ? data.seasonId : '';
+          const participants = Array.isArray(data.participants)
+            ? data.participants
+                .map((p: unknown) => (typeof p === 'string' ? p.trim() : ''))
+                .filter(Boolean)
+            : [];
+          const teams = Array.isArray(data.teams)
+            ? data.teams
+                .map((t: unknown) => (typeof t === 'string' ? t.trim() : ''))
+                .filter(Boolean)
+            : [];
+
+          if (
+            /^[0-9]{4}$/.test(seasonId) &&
+            typeof data.shortLabel === 'string' &&
+            typeof data.title === 'string' &&
+            participants.length >= 1 &&
+            participants.length <= 24 &&
+            teams.length === 20 &&
+            typeof data.locked === 'boolean'
+          ) {
+            next[seasonId] = {
+              seasonId,
+              shortLabel: data.shortLabel.trim(),
+              title: data.title.trim(),
+              participants,
+              teams,
+              locked: data.locked,
+            };
+          }
+        });
+        setCloudPredictionConfigs(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, collectionPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady]);
+
+  // Subscribe to public Premier League prediction entries
+  useEffect(() => {
+    if (!authReady) return;
+    const collectionPath = 'predictionEntries';
+    const predEntriesQuery = query(
+      collection(db, collectionPath),
+      where('visibility', '==', 'public'),
+      limit(200)
+    );
+
+    const unsubscribe = onSnapshot(
+      predEntriesQuery,
+      (snapshot) => {
+        const next: Record<string, CloudPredictionEntry[]> = {};
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const seasonId = typeof data.seasonId === 'string' ? data.seasonId : '';
+          const participantName =
+            typeof data.participantName === 'string' ? data.participantName.trim() : '';
+          const picks = Array.isArray(data.picks)
+            ? data.picks
+                .map((t: unknown) => (typeof t === 'string' ? t.trim() : ''))
+                .filter(Boolean)
+            : [];
+
+          if (/^[0-9]{4}$/.test(seasonId) && participantName && picks.length === 20) {
+            if (!next[seasonId]) next[seasonId] = [];
+            next[seasonId].push({
+              entryId: docSnap.id,
+              seasonId,
+              participantName,
+              picks,
+            });
+          }
+        });
+        setCloudPredictionEntriesBySeason(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, collectionPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady]);
+
   useEffect(() => {
     try {
       if (pinnedManager) {
@@ -391,6 +520,52 @@ export default function App() {
   const activeCloudCups = cloudCupsBySeason[effectiveSeasonId] ?? {};
   const resolvedSeasonCups = resolvedCupsBySeason[effectiveSeasonId];
 
+  const availablePredictionSeasonIds = useMemo<SeasonId[]>(() => {
+    const idSet = new Set<string>([
+      ...Object.keys(cloudPredictionConfigs),
+      ...PREDICTION_SEASON_IDS,
+    ]);
+    return Array.from(idSet).sort((a, b) => Number(b) - Number(a));
+  }, [cloudPredictionConfigs]);
+
+  const allHistoricalPredictionParticipants = useMemo<string[]>(() => {
+    const seen = new Map<string, string>();
+    const addName = (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) seen.set(key, trimmed);
+    };
+
+    for (const cfg of Object.values(cloudPredictionConfigs)) {
+      cfg.participants.forEach(addName);
+    }
+    for (const staticSeason of Object.values(PREDICTION_SEASONS)) {
+      staticSeason.managers.forEach((m) => addName(m.name));
+    }
+    for (const s of allSeasons) {
+      if (s.config.roster && s.config.roster.length > 0) {
+        s.config.roster.forEach((r) => addName(r.manager));
+      } else {
+        s.config.managers.forEach(addName);
+      }
+    }
+
+    return Array.from(seen.values());
+  }, [cloudPredictionConfigs, allSeasons]);
+
+  const activePredictionConfig = cloudPredictionConfigs[effectiveSeasonId] ?? null;
+  const activePredictionEntries = cloudPredictionEntriesBySeason[effectiveSeasonId] ?? [];
+  const activeResolvedPredictionSeason = useMemo(
+    () =>
+      resolvePredictionSeason(
+        effectiveSeasonId,
+        activePredictionConfig,
+        activePredictionEntries
+      ),
+    [effectiveSeasonId, activePredictionConfig, activePredictionEntries]
+  );
+
   const activeManager: ManagerSeasonStats | null =
     selectedManagerCol !== null ? season.managers[selectedManagerCol] ?? null : null;
 
@@ -431,6 +606,7 @@ export default function App() {
       setCupEditorKey(null);
       setNewSeasonOpen(false);
       setEditingSeasonConfig(null);
+      setPredictionSetupOpen(false);
     } catch {
       setAuthError('Could not sign out. Please try again.');
     } finally {
@@ -527,6 +703,30 @@ export default function App() {
         />
       )}
 
+      {activeTab === 'predictions' && (
+        <PredictionsView
+          season={season}
+          cloudPredictionConfig={activePredictionConfig}
+          cloudPredictionEntries={activePredictionEntries}
+          availablePredictionSeasonIds={availablePredictionSeasonIds}
+          pinnedManager={pinnedManager}
+          isAdmin={isAdmin}
+          notice={predictionNotice}
+          onJumpToSeason={(id) => {
+            setSelectedSeason(id);
+            setActiveTab('predictions');
+          }}
+          onOpenSetup={() => {
+            if (isAdmin) setPredictionSetupOpen(true);
+          }}
+          onOpenEntry={(participantName) => {
+            setPredictionEntryParticipant(participantName ?? null);
+            setPredictionEntryOpen(true);
+          }}
+          onNotice={(msg) => setPredictionNotice(msg)}
+        />
+      )}
+
       {activeTab === 'records' && (
         <RecordsView
           pinnedManager={pinnedManager}
@@ -602,6 +802,34 @@ export default function App() {
           onClose={() => {
             setNewSeasonOpen(false);
             setEditingSeasonConfig(null);
+          }}
+        />
+      )}
+
+      {isAdmin && (
+        <PredictionSetupSheet
+          open={predictionSetupOpen}
+          season={season}
+          existingConfig={activePredictionConfig}
+          allHistoricalParticipants={allHistoricalPredictionParticipants}
+          onSaved={(msg) => setPredictionNotice(msg)}
+          onClose={() => setPredictionSetupOpen(false)}
+        />
+      )}
+
+      {activeResolvedPredictionSeason && (
+        <PredictionEntrySheet
+          open={predictionEntryOpen}
+          predictionSeason={activeResolvedPredictionSeason}
+          initialParticipant={predictionEntryParticipant}
+          user={user}
+          isAdmin={isAdmin}
+          authBusy={authBusy}
+          onSignIn={handleSignIn}
+          onSaved={(_participant, msg) => setPredictionNotice(msg)}
+          onClose={() => {
+            setPredictionEntryOpen(false);
+            setPredictionEntryParticipant(null);
           }}
         />
       )}

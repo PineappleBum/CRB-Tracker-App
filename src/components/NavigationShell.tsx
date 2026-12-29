@@ -1,10 +1,10 @@
-import { Award, CalendarDays, ChevronDown, Lock, LogOut, Moon, Plus, Shield, Sun, Trophy } from 'lucide-react';
+import { Award, CalendarDays, ChevronDown, Lock, LogOut, Moon, Plus, Shield, Sun, Target, Trophy } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { SeasonId } from '../data/seasonsData';
 import { ComputedSeason } from '../utils/calculations';
 import type { ThemeMode } from '../App';
 
-export type MainTab = 'standings' | 'gameweeks' | 'cups' | 'records';
+export type MainTab = 'standings' | 'gameweeks' | 'cups' | 'predictions' | 'records';
 
 interface NavigationShellProps {
   activeTab: MainTab;
@@ -26,11 +26,12 @@ interface NavigationShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: { id: MainTab; label: string; icon: typeof Trophy }[] = [
-  { id: 'standings', label: 'Standings', icon: Trophy },
-  { id: 'gameweeks', label: 'Gameweeks', icon: CalendarDays },
-  { id: 'cups', label: 'Cups', icon: Shield },
-  { id: 'records', label: 'Records', icon: Award },
+const NAV_ITEMS: { id: MainTab; label: string; mobileLabel: string; icon: typeof Trophy }[] = [
+  { id: 'standings', label: 'Standings', mobileLabel: 'Standings', icon: Trophy },
+  { id: 'gameweeks', label: 'Gameweeks', mobileLabel: 'GWs', icon: CalendarDays },
+  { id: 'cups', label: 'Cups', mobileLabel: 'Cups', icon: Shield },
+  { id: 'predictions', label: 'Predictions', mobileLabel: 'Predict', icon: Target },
+  { id: 'records', label: 'Records', mobileLabel: 'Records', icon: Award },
 ];
 
 export function NavigationShell({
@@ -244,7 +245,7 @@ export function NavigationShell({
         aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 pb-safe"
       >
-        <div className="grid grid-cols-4 h-14 items-center">
+        <div className="grid grid-cols-5 h-14 items-center">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -261,8 +262,8 @@ export function NavigationShell({
                 aria-current={active ? 'page' : undefined}
               >
                 <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} />
-                <span className="text-[11px] font-medium leading-none tracking-tight whitespace-nowrap">
-                  {item.label}
+                <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
+                  {item.mobileLabel}
                 </span>
               </button>
             );
