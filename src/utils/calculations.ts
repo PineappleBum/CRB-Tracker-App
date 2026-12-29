@@ -1473,3 +1473,48 @@ export function buildGwRecapHtml(
   const safeHref = escapeHtml(appUrl);
   return `<div>${htmlBody}<br /><br />🔗 <a href="${safeHref}">View latest data</a></div>`;
 }
+
+export function formatScoreUpdateTime(
+  timestampMs: number | null | undefined
+): { short: string; full: string } | null {
+  if (!timestampMs || !Number.isFinite(timestampMs)) return null;
+  const date = new Date(timestampMs);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const timePart = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDiff = Math.round((startOfToday - startOfDate) / 86_400_000);
+
+  let datePart: string;
+  if (dayDiff === 0) {
+    datePart = 'Today';
+  } else if (dayDiff === 1) {
+    datePart = 'Yesterday';
+  } else {
+    datePart = new Intl.DateTimeFormat(undefined, {
+      day: 'numeric',
+      month: 'short',
+    }).format(date);
+  }
+
+  const full = new Intl.DateTimeFormat(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+
+  return {
+    short: `${datePart}, ${timePart}`,
+    full,
+  };
+}

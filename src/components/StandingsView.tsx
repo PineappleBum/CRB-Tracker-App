@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
 import { CupCompetition, CupSide } from '../data/seasonsData';
-import { ComputedSeason, ManagerSeasonStats } from '../utils/calculations';
+import {
+  ComputedSeason,
+  ManagerSeasonStats,
+  formatScoreUpdateTime,
+} from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 import { PositionChart } from './PositionChart';
 
@@ -12,6 +16,7 @@ interface StandingsViewProps {
   seasonCups?: Record<string, CupCompetition>;
   pinnedManager: string | null;
   isAdmin: boolean;
+  lastScoreUpdatedAt?: number | null;
   onSelectManager: (manager: ManagerSeasonStats) => void;
   onGoToGameweeks: () => void;
   onGoToCups?: () => void;
@@ -85,6 +90,7 @@ export function StandingsView({
   seasonCups,
   pinnedManager,
   isAdmin,
+  lastScoreUpdatedAt = null,
   onSelectManager,
   onGoToGameweeks,
   onGoToCups,
@@ -92,6 +98,10 @@ export function StandingsView({
   hasCups,
 }: StandingsViewProps) {
   const isLive = season.id === '2627' || Boolean(season.config.isCustom);
+  const formattedUpdate = useMemo(
+    () => (isLive ? formatScoreUpdateTime(lastScoreUpdatedAt) : null),
+    [isLive, lastScoreUpdatedAt]
+  );
   const [sortBy, setSortBy] = useState<SortKey>('rank');
 
   // Reset form sort if switching away from 26/27
@@ -255,6 +265,17 @@ export function StandingsView({
               <span>Monthly totals · Completed</span>
             ) : (
               <span>38 gameweeks · Completed</span>
+            )}
+            {formattedUpdate && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  className="text-slate-500 dark:text-slate-400"
+                  title={`Last score update: ${formattedUpdate.full}`}
+                >
+                  Updated {formattedUpdate.short}
+                </span>
+              </>
             )}
             {pinnedManager && (
               <>

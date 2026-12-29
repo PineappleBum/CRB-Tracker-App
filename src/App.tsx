@@ -129,6 +129,13 @@ export default function App() {
   const [cloudGameweeksBySeason, setCloudGameweeksBySeason] = useState<
     Record<string, Record<number, number[]>>
   >({});
+  const [cloudGwTimestampsBySeason, setCloudGwTimestampsBySeason] = useState<
+    Record<string, Record<number, number>>
+  >({});
+  const [autoSynced2627, setAutoSynced2627] = useState<{
+    updatedAtMs: number;
+    gameweeks: Record<number, number[]>;
+  } | null>(null);
   const [cloudCupsBySeason, setCloudCupsBySeason] = useState<
     Record<string, Partial<Record<EditableCupKey, CupBracketRecord>>>
   >({});
@@ -238,6 +245,50 @@ export default function App() {
     return unsubscribe;
   }, [authReady]);
 
+  // Load scheduled GitHub Actions auto-synced FPL Draft scores for 26/27
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAutoSyncedDraft() {
+      try {
+        const res = await fetch('./data/fpl-draft-2627.json', { cache: 'no-cache' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const updatedAtMs =
+          typeof json?.updatedAt === 'string' ? Date.parse(json.updatedAt) : NaN;
+        const rawGws = json?.gameweeks;
+        if (!rawGws || typeof rawGws !== 'object') return;
+
+        const parsed: Record<number, number[]> = {};
+        for (const [gwStr, arr] of Object.entries(rawGws)) {
+          const gw = Number(gwStr);
+          if (
+            Number.isInteger(gw) &&
+            gw >= 1 &&
+            gw <= 38 &&
+            Array.isArray(arr) &&
+            arr.length === 8 &&
+            arr.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 300)
+          ) {
+            parsed[gw] = arr as number[];
+          }
+        }
+
+        if (!cancelled && Object.keys(parsed).length > 0) {
+          setAutoSynced2627({
+            updatedAtMs: Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now(),
+            gameweeks: parsed,
+          });
+        }
+      } catch {
+        // Ignore if auto-sync file isn't available yet
+      }
+    }
+    void loadAutoSyncedDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Subscribe to public gameweeks across all live/custom seasons (supports legacy array & scoresCsv)
   useEffect(() => {
     if (!authReady) return;
@@ -252,6 +303,7 @@ export default function App() {
       liveQuery,
       (snapshot) => {
         const next: Record<string, Record<number, number[]>> = {};
+        const nextTimestamps: Record<string, Record<number, number>> = {};
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
           const seasonId = typeof data.seasonId === 'string' ? data.seasonId : '';
@@ -274,9 +326,24 @@ export default function App() {
           ) {
             if (!next[seasonId]) next[seasonId] = {};
             next[seasonId][data.gw] = parsedScores;
+
+            const rawTs = data.updatedAt as
+              | { toMillis?: () => number; seconds?: number }
+              | undefined;
+            const tsMs =
+              typeof rawTs?.toMillis === 'function'
+                ? rawTs.toMillis()
+                : typeof rawTs?.seconds === 'number'
+                ? rawTs.seconds * 1000
+                : 0;
+            if (tsMs > 0) {
+              if (!nextTimestamps[seasonId]) nextTimestamps[seasonId] = {};
+              nextTimestamps[seasonId][data.gw] = tsMs;
+            }
           }
         });
         setCloudGameweeksBySeason(next);
+        setCloudGwTimestampsBySeason(nextTimestamps);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, collectionPath);
@@ -471,6 +538,25 @@ export default function App() {
     return [...customIds, ...SEASON_ORDER];
   }, [cloudSeasonConfigs]);
 
+  const merged2627Gameweeks = useMemo<Record<number, number[]>>(() => {
+    const merged: Record<number, number[]> = {
+      ...(autoSynced2627?.gameweeks ?? {}),
+    };
+    const autoTs = autoSynced2627?.updatedAtMs ?? 0;
+    const cloud2627 = cloudGameweeksBySeason['2627'] ?? {};
+    const cloudTsMap = cloudGwTimestampsBySeason['2627'] ?? {};
+
+    for (const [gwStr, scores] of Object.entries(cloud2627)) {
+      const gw = Number(gwStr);
+      const docTs = cloudTsMap[gw] ?? 0;
+      // Keep manual Firestore entry if it's newer than the auto-sync snapshot or if auto-sync doesn't have this GW
+      if (!(gw in merged) || docTs > autoTs) {
+        merged[gw] = scores;
+      }
+    }
+    return merged;
+  }, [autoSynced2627, cloudGameweeksBySeason, cloudGwTimestampsBySeason]);
+
   const seasonsById = useMemo<Record<string, ComputedSeason>>(() => {
     const map: Record<string, ComputedSeason> = {};
     for (const cfg of cloudSeasonConfigs) {
@@ -478,16 +564,13 @@ export default function App() {
     }
     for (const id of SEASON_ORDER) {
       if (id === '2627') {
-        map[id] = computeSeasonFromConfig(
-          SEASON_CONFIGS['2627'],
-          cloudGameweeksBySeason['2627'] ?? {}
-        );
+        map[id] = computeSeasonFromConfig(SEASON_CONFIGS['2627'], merged2627Gameweeks);
       } else {
         map[id] = COMPUTED_SEASONS[id];
       }
     }
     return map;
-  }, [cloudSeasonConfigs, cloudGameweeksBySeason]);
+  }, [cloudSeasonConfigs, cloudGameweeksBySeason, merged2627Gameweeks]);
 
   const allSeasons = useMemo<ComputedSeason[]>(
     () => allSeasonOrder.map((id) => seasonsById[id]).filter(Boolean),
@@ -516,7 +599,18 @@ export default function App() {
   // Fallback safely if a custom season was deleted while selected
   const effectiveSeasonId = seasonsById[selectedSeason] ? selectedSeason : '2627';
   const season = seasonsById[effectiveSeasonId];
-  const activeCloudGameweeks = cloudGameweeksBySeason[effectiveSeasonId] ?? {};
+  const activeCloudGameweeks =
+    effectiveSeasonId === '2627'
+      ? merged2627Gameweeks
+      : cloudGameweeksBySeason[effectiveSeasonId] ?? {};
+  const activeLastScoreUpdatedAt = useMemo<number | null>(() => {
+    const cloudTimestamps = Object.values(cloudGwTimestampsBySeason[effectiveSeasonId] ?? {});
+    let latest = cloudTimestamps.length > 0 ? Math.max(...cloudTimestamps) : 0;
+    if (effectiveSeasonId === '2627' && autoSynced2627?.updatedAtMs) {
+      latest = Math.max(latest, autoSynced2627.updatedAtMs);
+    }
+    return latest > 0 ? latest : null;
+  }, [effectiveSeasonId, cloudGwTimestampsBySeason, autoSynced2627]);
   const activeCloudCups = cloudCupsBySeason[effectiveSeasonId] ?? {};
   const resolvedSeasonCups = resolvedCupsBySeason[effectiveSeasonId];
 
@@ -671,6 +765,7 @@ export default function App() {
           seasonCups={resolvedSeasonCups}
           pinnedManager={pinnedManager}
           isAdmin={isAdmin}
+          lastScoreUpdatedAt={activeLastScoreUpdatedAt}
           onSelectManager={(mgr) => setSelectedManagerCol(mgr.colIndex)}
           onGoToGameweeks={() => setActiveTab('gameweeks')}
           onGoToCups={() => setActiveTab('cups')}
@@ -684,6 +779,7 @@ export default function App() {
           season={season}
           pinnedManager={pinnedManager}
           isAdmin={isAdmin}
+          lastScoreUpdatedAt={activeLastScoreUpdatedAt}
           onSelectManager={(mgr) => setSelectedManagerCol(mgr.colIndex)}
           onEditGw={(gw) => openScoreEntry(gw)}
         />

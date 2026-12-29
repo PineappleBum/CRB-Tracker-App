@@ -15,6 +15,7 @@ import {
   ManagerSeasonStats,
   buildGwRecapHtml,
   buildGwRecapText,
+  formatScoreUpdateTime,
 } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
@@ -24,6 +25,7 @@ interface GameweeksViewProps {
   season: ComputedSeason;
   pinnedManager: string | null;
   isAdmin: boolean;
+  lastScoreUpdatedAt?: number | null;
   onSelectManager: (manager: ManagerSeasonStats) => void;
   onEditGw?: (gw: number) => void;
 }
@@ -41,6 +43,7 @@ export function GameweeksView({
   season,
   pinnedManager,
   isAdmin,
+  lastScoreUpdatedAt = null,
   onSelectManager,
   onEditGw,
 }: GameweeksViewProps) {
@@ -140,6 +143,11 @@ export function GameweeksView({
     [season.months]
   );
 
+  const formattedUpdate = useMemo(
+    () => (isEditableSeason ? formatScoreUpdateTime(lastScoreUpdatedAt) : null),
+    [isEditableSeason, lastScoreUpdatedAt]
+  );
+
   return (
     <div className="space-y-5">
       {/* Header + Segmented View Switcher */}
@@ -151,6 +159,14 @@ export function GameweeksView({
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5">
             {season.config.title}
             {isFull ? ` · ${playedGws.length} gameweeks played` : ' · Monthly totals only'}
+            {formattedUpdate && (
+              <span
+                className="text-slate-500 dark:text-slate-400"
+                title={`Last score update: ${formattedUpdate.full}`}
+              >
+                {` · Updated ${formattedUpdate.short}`}
+              </span>
+            )}
           </p>
         </div>
 
