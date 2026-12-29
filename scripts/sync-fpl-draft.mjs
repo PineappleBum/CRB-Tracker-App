@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Syncs live FPL Draft gameweek scores for the configured team/league
- * into public/data/fpl-draft-2627.json so GitHub Pages serves fresh scores
- * automatically on every scheduled GitHub Actions run.
+ * Syncs live FPL Draft data for the configured team/league into
+ * public/data/fpl-draft-2627.json so GitHub Pages serves fresh scores,
+ * squads, bench points, draft board, and waiver logs automatically on
+ * every scheduled GitHub Actions run.
  */
 
 import fs from 'node:fs/promises';
@@ -30,8 +31,17 @@ const MANAGER_COLUMNS = [
   { colIndex: 7, label: 'Wales', entryId: 238946 },
 ];
 
+const POS_BY_TYPE = {
+  1: 'GKP',
+  2: 'DEF',
+  3: 'MID',
+  4: 'FWD',
+};
+
+const POS_ORDER = { GKP: 1, DEF: 2, MID: 3, FWD: 4 };
+
 const HEADERS = {
-  'User-Agent': 'CRB-Draft-Tracker-Sync/1.0 (+https://pineapplebum.github.io/CRB-Tracker-App/)',
+  'User-Agent': 'CRB-Draft-Tracker-Sync/2.0 (+https://pineapplebum.github.io/CRB-Tracker-App/)',
   Accept: 'application/json',
 };
 
@@ -50,11 +60,26 @@ async function fetchJson(url) {
   return res.json();
 }
 
+async function runPool(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  async function runner() {
+    while (nextIdx < items.length) {
+      const idx = nextIdx++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, () => runner());
+  await Promise.all(runners);
+  return results;
+}
+
 async function main() {
-  console.log(`Fetching FPL Draft public entry ${TEAM_ID}...`);
-  const [entryPublic, gameInfo] = await Promise.all([
+  console.log(`Fetching FPL Draft bootstrap & entry ${TEAM_ID}...`);
+  const [entryPublic, gameInfo, bootstrap] = await Promise.all([
     fetchJson(`https://draft.premierleague.com/api/entry/${TEAM_ID}/public`),
     fetchJson('https://draft.premierleague.com/api/game'),
+    fetchJson('https://draft.premierleague.com/api/bootstrap-static'),
   ]);
 
   const leagueId =
@@ -62,23 +87,39 @@ async function main() {
       ? Number(entryPublic.entry.league_set[0])
       : FALLBACK_LEAGUE_ID;
 
-  console.log(`Fetching league ${leagueId} details...`);
-  const leagueDetails = await fetchJson(
-    `https://draft.premierleague.com/api/league/${leagueId}/details`
-  );
+  console.log(`Fetching league ${leagueId} details, draft board, ownership & transactions...`);
+  const [leagueDetails, draftChoicesData, elementStatusData, transactionsData] = await Promise.all([
+    fetchJson(`https://draft.premierleague.com/api/league/${leagueId}/details`),
+    fetchJson(`https://draft.premierleague.com/api/draft/${leagueId}/choices`),
+    fetchJson(`https://draft.premierleague.com/api/league/${leagueId}/element-status`),
+    fetchJson(`https://draft.premierleague.com/api/draft/league/${leagueId}/transactions`),
+  ]);
+
+  // Build player lookup from bootstrap-static
+  const teamShortById = new Map();
+  for (const t of bootstrap?.teams || []) {
+    teamShortById.set(Number(t.id), String(t.short_name || t.name || '').slice(0, 4));
+  }
+
+  const allPlayersById = new Map();
+  for (const el of bootstrap?.elements || []) {
+    allPlayersById.set(Number(el.id), {
+      n: String(el.web_name || `Player ${el.id}`),
+      t: teamShortById.get(Number(el.team)) || 'PL',
+      p: POS_BY_TYPE[Number(el.element_type)] || 'MID',
+      pts: typeof el.total_points === 'number' ? Math.round(el.total_points) : 0,
+    });
+  }
 
   const leagueEntries = Array.isArray(leagueDetails?.league_entries)
     ? leagueDetails.league_entries
     : [];
-  const standings = Array.isArray(leagueDetails?.standings)
-    ? leagueDetails.standings
-    : [];
+  const standings = Array.isArray(leagueDetails?.standings) ? leagueDetails.standings : [];
 
   if (leagueEntries.length === 0) {
     throw new Error(`No league_entries returned for league ${leagueId}`);
   }
 
-  // Map league_entry internal id -> current event_total from standings (useful during live matches)
   const liveEventTotalByLeagueEntry = new Map();
   for (const row of standings) {
     if (typeof row?.league_entry === 'number' && typeof row?.event_total === 'number') {
@@ -86,7 +127,7 @@ async function main() {
     }
   }
 
-  // Match each league entry to our canonical column index
+  // Resolve each league entry to canonical column index 0..7
   const resolvedColumns = MANAGER_COLUMNS.map((col) => {
     const byId = leagueEntries.find((e) => Number(e.entry_id) === col.entryId);
     if (byId) return { col, entry: byId };
@@ -101,7 +142,14 @@ async function main() {
     throw new Error(`Could not match manager column "${col.label}" (entry ${col.entryId})`);
   });
 
-  console.log(`Fetching GW history & transactions for ${resolvedColumns.length} managers...`);
+  const colIndexByEntryId = new Map();
+  const colIndexByLeagueEntryId = new Map();
+  for (const { col, entry } of resolvedColumns) {
+    colIndexByEntryId.set(Number(entry.entry_id), col.colIndex);
+    colIndexByLeagueEntryId.set(Number(entry.id), col.colIndex);
+  }
+
+  console.log(`Fetching GW history & public profiles for ${resolvedColumns.length} managers...`);
   const histories = await Promise.all(
     resolvedColumns.map(async ({ col, entry }) => {
       const [histData, pubData] = await Promise.all([
@@ -122,8 +170,8 @@ async function main() {
           : 0;
       return {
         colIndex: col.colIndex,
-        entryId: entry.entry_id,
-        leagueEntryId: entry.id,
+        entryId: Number(entry.entry_id),
+        leagueEntryId: Number(entry.id),
         transactionsTotal,
         byGw,
       };
@@ -133,7 +181,6 @@ async function main() {
   const currentEvent = Number(gameInfo?.current_event || 0);
   const currentEventFinished = Boolean(gameInfo?.current_event_finished);
 
-  // Collect all GW numbers present across managers
   const allGws = new Set();
   for (const h of histories) {
     for (const gw of h.byGw.keys()) {
@@ -143,6 +190,7 @@ async function main() {
 
   const sortedGws = Array.from(allGws).sort((a, b) => a - b);
   const gameweeks = {};
+  const syncedGws = [];
   let latestSyncedGw = 0;
 
   for (const gw of sortedGws) {
@@ -150,25 +198,267 @@ async function main() {
       const histPts = h.byGw.get(gw);
       let pts = typeof histPts === 'number' ? histPts : 0;
 
-      // If this is the active in-progress GW and standings already has live points, use it
       if (gw === currentEvent && pts === 0) {
         const livePts = liveEventTotalByLeagueEntry.get(h.leagueEntryId);
         if (typeof livePts === 'number' && livePts > 0) {
           pts = Math.round(livePts);
         }
       }
-
       return Math.max(0, Math.min(300, pts));
     });
 
-    // Skip an upcoming / not-yet-started GW where nobody has scored any points yet
     const allZero = row.every((v) => v === 0);
     if (allZero && gw >= currentEvent && !currentEventFinished) {
       continue;
     }
 
     gameweeks[String(gw)] = row;
+    syncedGws.push(gw);
     if (gw > latestSyncedGw) latestSyncedGw = gw;
+  }
+
+  // Track which player IDs we need to include in the compact output dictionary
+  const referencedPlayerIds = new Set();
+
+  // Fetch live event player points for every synced GW
+  console.log(`Fetching player points for ${syncedGws.length} gameweeks...`);
+  const livePointsByGw = new Map();
+  await runPool(syncedGws, 8, async (gw) => {
+    const liveData = await fetchJson(`https://draft.premierleague.com/api/event/${gw}/live`);
+    const ptsMap = new Map();
+    if (liveData?.elements && typeof liveData.elements === 'object') {
+      for (const [elIdStr, elObj] of Object.entries(liveData.elements)) {
+        const pts = elObj?.stats?.total_points;
+        if (typeof pts === 'number') {
+          ptsMap.set(Number(elIdStr), Math.round(pts));
+        }
+      }
+    }
+    livePointsByGw.set(gw, ptsMap);
+  });
+
+  // Fetch every manager's 15-man picks for every synced GW
+  const pickJobs = [];
+  for (const gw of syncedGws) {
+    for (const h of histories) {
+      pickJobs.push({ gw, colIndex: h.colIndex, entryId: h.entryId });
+    }
+  }
+
+  console.log(`Fetching ${pickJobs.length} manager GW lineups...`);
+  const gwBreakdowns = {};
+  for (const gw of syncedGws) {
+    gwBreakdowns[String(gw)] = new Array(MANAGER_COLUMNS.length);
+  }
+
+  // Track per-manager per-player starting points & starts across the season
+  const playerStatsByManager = MANAGER_COLUMNS.map(() => new Map());
+  const benchTotalByManager = new Array(MANAGER_COLUMNS.length).fill(0);
+  const worstBenchByManager = new Array(MANAGER_COLUMNS.length).fill(null);
+
+  await runPool(pickJobs, 12, async ({ gw, colIndex, entryId }) => {
+    const data = await fetchJson(
+      `https://draft.premierleague.com/api/entry/${entryId}/event/${gw}`
+    );
+    const ptsMap = livePointsByGw.get(gw) || new Map();
+    const picks = Array.isArray(data?.picks)
+      ? [...data.picks].sort((a, b) => Number(a.position) - Number(b.position))
+      : [];
+
+    const xi = [];
+    const bench = [];
+    let benchPoints = 0;
+
+    for (const p of picks) {
+      const elId = Number(p.element);
+      const pos = Number(p.position);
+      const pts = ptsMap.get(elId) ?? 0;
+      referencedPlayerIds.add(elId);
+
+      if (pos <= 11) {
+        xi.push([elId, pts]);
+        const statsMap = playerStatsByManager[colIndex];
+        const prev = statsMap.get(elId) || { points: 0, starts: 0 };
+        prev.points += pts;
+        prev.starts += 1;
+        statsMap.set(elId, prev);
+      } else {
+        bench.push([elId, pts]);
+        benchPoints += pts;
+      }
+    }
+
+    gwBreakdowns[String(gw)][colIndex] = {
+      benchPoints,
+      xi,
+      bench,
+    };
+
+    benchTotalByManager[colIndex] += benchPoints;
+    const prevWorst = worstBenchByManager[colIndex];
+    if (!prevWorst || benchPoints > prevWorst.points) {
+      worstBenchByManager[colIndex] = { gw, points: benchPoints };
+    }
+  });
+
+  // Current ownership from element-status (owner is entry_id!)
+  const currentOwnerByElement = new Map();
+  const currentSquadByManager = MANAGER_COLUMNS.map(() => []);
+  for (const st of elementStatusData?.element_status || []) {
+    const elId = Number(st.element);
+    const ownerEntryId = st.owner === null || st.owner === undefined ? null : Number(st.owner);
+    if (ownerEntryId !== null) {
+      const colIndex = colIndexByEntryId.get(ownerEntryId);
+      if (typeof colIndex === 'number') {
+        currentOwnerByElement.set(elId, colIndex);
+        currentSquadByManager[colIndex].push(elId);
+        referencedPlayerIds.add(elId);
+      }
+    }
+  }
+
+  // Original August Draft Board (all 120 picks)
+  const draftedByManager = MANAGER_COLUMNS.map(() => new Map()); // elId -> round
+  const rawChoices = Array.isArray(draftChoicesData?.choices) ? draftChoicesData.choices : [];
+  const draftPicks = rawChoices
+    .map((ch) => {
+      const colIndex = colIndexByEntryId.get(Number(ch.entry));
+      if (typeof colIndex !== 'number') return null;
+      const elementId = Number(ch.element);
+      const round = Number(ch.round);
+      const pickInRound = Number(ch.pick);
+      const overall = Number(ch.index);
+      referencedPlayerIds.add(elementId);
+      draftedByManager[colIndex].set(elementId, round);
+      const statsForDrafter = playerStatsByManager[colIndex].get(elementId);
+      return {
+        overall,
+        round,
+        pickInRound,
+        colIndex,
+        elementId,
+        currentOwnerCol: currentOwnerByElement.has(elementId)
+          ? currentOwnerByElement.get(elementId)
+          : null,
+        pointsForDrafter: statsForDrafter ? statsForDrafter.points : 0,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.overall - b.overall);
+
+  // Waiver & Free Agent transaction log
+  const waiversApprovedByMgr = new Array(MANAGER_COLUMNS.length).fill(0);
+  const freeAgentsApprovedByMgr = new Array(MANAGER_COLUMNS.length).fill(0);
+  const waiversSnipedByMgr = new Array(MANAGER_COLUMNS.length).fill(0);
+
+  const rawTx = Array.isArray(transactionsData?.transactions) ? transactionsData.transactions : [];
+  const transactionLog = rawTx
+    .map((t) => {
+      const colIndex = colIndexByEntryId.get(Number(t.entry));
+      if (typeof colIndex !== 'number') return null;
+      const elementIn = Number(t.element_in);
+      const elementOut = Number(t.element_out);
+      const kind = t.kind === 'f' ? 'f' : 'w';
+      const result = t.result === 'a' ? 'a' : t.result === 'di' ? 'di' : 'do';
+
+      referencedPlayerIds.add(elementIn);
+      referencedPlayerIds.add(elementOut);
+
+      if (result === 'a') {
+        if (kind === 'w') waiversApprovedByMgr[colIndex] += 1;
+        else freeAgentsApprovedByMgr[colIndex] += 1;
+      } else if (result === 'di') {
+        waiversSnipedByMgr[colIndex] += 1;
+      }
+
+      return {
+        id: Number(t.id),
+        gw: Number(t.event),
+        colIndex,
+        elementIn,
+        elementOut,
+        kind,
+        result,
+        added: String(t.added || ''),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => {
+      if (b.gw !== a.gw) return b.gw - a.gw;
+      return b.added.localeCompare(a.added) || b.id - a.id;
+    });
+
+  // Build per-manager insights (Draft vs Waiver points, Original Picks Retained, MVP, Current 15-man Squad)
+  const managerInsights = MANAGER_COLUMNS.map((col, colIndex) => {
+    const statsMap = playerStatsByManager[colIndex];
+    const draftedMap = draftedByManager[colIndex];
+
+    let draftPointsEarned = 0;
+    let waiverPointsEarned = 0;
+    let mvp = null;
+
+    for (const [elId, st] of statsMap.entries()) {
+      if (draftedMap.has(elId)) {
+        draftPointsEarned += st.points;
+      } else {
+        waiverPointsEarned += st.points;
+      }
+      if (!mvp || st.points > mvp.pointsForManager) {
+        mvp = {
+          elementId: elId,
+          pointsForManager: st.points,
+          starts: st.starts,
+        };
+      }
+    }
+
+    const squadIds = currentSquadByManager[colIndex];
+    let originalPicksRetained = 0;
+    const squad = squadIds
+      .map((elId) => {
+        const draftedRound = draftedMap.has(elId) ? draftedMap.get(elId) : null;
+        if (draftedRound !== null) originalPicksRetained += 1;
+        const st = statsMap.get(elId);
+        return {
+          elementId: elId,
+          pointsForManager: st ? st.points : 0,
+          starts: st ? st.starts : 0,
+          draftedRound,
+          origin: draftedRound !== null ? 'draft' : 'waiver',
+        };
+      })
+      .sort((a, b) => {
+        const pA = allPlayersById.get(a.elementId);
+        const pB = allPlayersById.get(b.elementId);
+        const ordA = POS_ORDER[pA?.p || 'MID'] || 3;
+        const ordB = POS_ORDER[pB?.p || 'MID'] || 3;
+        if (ordA !== ordB) return ordA - ordB;
+        return b.pointsForManager - a.pointsForManager || (pB?.pts || 0) - (pA?.pts || 0);
+      });
+
+    return {
+      colIndex,
+      transactionsTotal: histories[colIndex].transactionsTotal,
+      waiversApproved: waiversApprovedByMgr[colIndex],
+      freeAgentsApproved: freeAgentsApprovedByMgr[colIndex],
+      waiversSniped: waiversSnipedByMgr[colIndex],
+      totalBenchPoints: benchTotalByManager[colIndex],
+      worstBenchGw: worstBenchByManager[colIndex],
+      draftPointsEarned,
+      waiverPointsEarned,
+      originalPicksRetained,
+      mvp,
+      squad,
+    };
+  });
+
+  // Compact referenced players dictionary
+  const players = {};
+  for (const elId of Array.from(referencedPlayerIds).sort((a, b) => a - b)) {
+    const info = allPlayersById.get(elId);
+    if (info) {
+      players[String(elId)] = info;
+    }
   }
 
   const payload = {
@@ -183,16 +473,21 @@ async function main() {
     managers: MANAGER_COLUMNS.map((c) => c.label),
     transactions: histories.map((h) => h.transactionsTotal),
     gameweeks,
+    players,
+    managerInsights,
+    gwBreakdowns,
+    draftPicks,
+    transactionLog,
   };
 
   await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
-  await fs.writeFile(OUTPUT_PATH, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  await fs.writeFile(OUTPUT_PATH, `${JSON.stringify(payload)}\n`, 'utf8');
 
+  const sizeKb = (Buffer.byteLength(JSON.stringify(payload)) / 1024).toFixed(1);
   console.log(
-    `Synced ${Object.keys(gameweeks).length} gameweeks (latest GW ${latestSyncedGw}) to ${path.relative(
-      ROOT_DIR,
-      OUTPUT_PATH
-    )}`
+    `Synced ${syncedGws.length} GWs, ${draftPicks.length} draft picks, ${transactionLog.length} transactions, ${Object.keys(
+      players
+    ).length} players (${sizeKb} KB) -> ${path.relative(ROOT_DIR, OUTPUT_PATH)}`
   );
 }
 

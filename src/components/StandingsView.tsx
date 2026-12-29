@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
 import { CupCompetition, CupSide } from '../data/seasonsData';
+import { SyncedFplDraftData } from '../types/draftAnalytics';
 import {
   ComputedSeason,
   ManagerSeasonStats,
   formatScoreUpdateTime,
 } from '../utils/calculations';
+import { DraftWaiversView } from './DraftWaiversView';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 import { PositionChart } from './PositionChart';
 
 type SortKey = 'rank' | 'form' | 'motm';
+type StandingsSubView = 'table' | 'draft';
 
 interface StandingsViewProps {
   season: ComputedSeason;
@@ -17,6 +20,7 @@ interface StandingsViewProps {
   pinnedManager: string | null;
   isAdmin: boolean;
   lastScoreUpdatedAt?: number | null;
+  draftData?: SyncedFplDraftData | null;
   onSelectManager: (manager: ManagerSeasonStats) => void;
   onGoToGameweeks: () => void;
   onGoToCups?: () => void;
@@ -91,6 +95,7 @@ export function StandingsView({
   pinnedManager,
   isAdmin,
   lastScoreUpdatedAt = null,
+  draftData = null,
   onSelectManager,
   onGoToGameweeks,
   onGoToCups,
@@ -103,6 +108,8 @@ export function StandingsView({
     [isLive, lastScoreUpdatedAt]
   );
   const [sortBy, setSortBy] = useState<SortKey>('rank');
+  const [subView, setSubView] = useState<StandingsSubView>('table');
+  const effectiveSubView: StandingsSubView = draftData ? subView : 'table';
 
   // Reset form sort if switching away from 26/27
   const effectiveSort: SortKey = !isLive && sortBy === 'form' ? 'rank' : sortBy;
@@ -317,6 +324,49 @@ export function StandingsView({
           )}
         </div>
       </section>
+
+      {draftData && (
+        <div
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800"
+          role="tablist"
+          aria-label="Standings view"
+        >
+          {(
+            [
+              { id: 'table', label: 'League Table' },
+              { id: 'draft', label: 'Draft & Waivers' },
+            ] as { id: StandingsSubView; label: string }[]
+          ).map((t) => {
+            const active = effectiveSubView === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubView(t.id)}
+                className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {effectiveSubView === 'draft' && draftData ? (
+        <DraftWaiversView
+          season={season}
+          draftData={draftData}
+          pinnedManager={pinnedManager}
+          onSelectManager={onSelectManager}
+        />
+      ) : (
+        <>
 
       {/* COVID Notice for 19/20 */}
       {season.config.isCovid && (
@@ -867,6 +917,8 @@ export function StandingsView({
 
       {/* League Position Progression Chart */}
       <PositionChart season={season} pinnedManager={pinnedManager} />
+        </>
+      )}
     </div>
   );
 }

@@ -3,13 +3,16 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   Pencil,
   Pin,
   Plus,
 } from 'lucide-react';
+import { PlayerPosition, SyncedFplDraftData } from '../types/draftAnalytics';
 import {
   ComputedSeason,
   ManagerSeasonStats,
@@ -21,11 +24,19 @@ import { MedalIcon, MotmCounts } from './MedalIcons';
 
 type SubMode = 'gw' | 'months' | 'matrix';
 
+const POS_BADGE: Record<PlayerPosition, string> = {
+  GKP: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35',
+  DEF: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+  MID: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
+  FWD: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35',
+};
+
 interface GameweeksViewProps {
   season: ComputedSeason;
   pinnedManager: string | null;
   isAdmin: boolean;
   lastScoreUpdatedAt?: number | null;
+  draftData?: SyncedFplDraftData | null;
   onSelectManager: (manager: ManagerSeasonStats) => void;
   onEditGw?: (gw: number) => void;
 }
@@ -44,6 +55,7 @@ export function GameweeksView({
   pinnedManager,
   isAdmin,
   lastScoreUpdatedAt = null,
+  draftData = null,
   onSelectManager,
   onEditGw,
 }: GameweeksViewProps) {
@@ -59,6 +71,7 @@ export function GameweeksView({
     playedGws.length ? playedGws[playedGws.length - 1].gw : 1
   );
   const [expandedMonthIdx, setExpandedMonthIdx] = useState<number | null>(null);
+  const [expandedLineupCol, setExpandedLineupCol] = useState<number | null>(null);
   const [highlightCol, setHighlightCol] = useState<number | null>(null);
   const [copiedRecap, setCopiedRecap] = useState(false);
 
@@ -72,13 +85,21 @@ export function GameweeksView({
     const lastPlayed = playedGws.length ? playedGws[playedGws.length - 1].gw : 1;
     setSelectedGw(lastPlayed);
     setExpandedMonthIdx(null);
+    setExpandedLineupCol(null);
     setHighlightCol(null);
     setCopiedRecap(false);
   }, [season.id, isFull, playedGws]);
 
+  useEffect(() => {
+    setExpandedLineupCol(null);
+  }, [selectedGw]);
+
   const handleCopyRecap = async (gw: number) => {
-    const plainText = buildGwRecapText(season, gw);
-    const htmlText = buildGwRecapHtml(season, gw);
+    const gwBench = draftData?.gwBreakdowns[gw]?.map((b) =>
+      typeof b?.benchPoints === 'number' ? b.benchPoints : null
+    );
+    const plainText = buildGwRecapText(season, gw, undefined, gwBench);
+    const htmlText = buildGwRecapHtml(season, gw, undefined, gwBench);
     let copied = false;
 
     if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -342,94 +363,254 @@ export function GameweeksView({
 
             {/* Ranked Manager Bars */}
             <div className="divide-y divide-slate-200/70 dark:divide-slate-800/60">
-              {sortedGwScores.map((sc, idx) => {
-                const mgr = season.managers[sc.colIndex];
-                const maxVal = activeGwData.maxScore || 1;
-                const pct = sc.value !== null ? Math.max(8, Math.round((sc.value / maxVal) * 100)) : 0;
-                const isPinned = pinnedManager === sc.name;
+              {(() => {
+                const gwLineups = draftData?.gwBreakdowns[activeGwData.gw] ?? null;
+                const playersMap = draftData?.players ?? {};
+                const maxBenchGw = gwLineups
+                  ? Math.max(0, ...gwLineups.map((l) => l?.benchPoints ?? 0))
+                  : 0;
 
-                return (
-                  <button
-                    key={sc.colIndex}
-                    type="button"
-                    onClick={() => mgr && onSelectManager(mgr)}
-                    className={`w-full min-h-[64px] px-5 py-3.5 flex items-center gap-4 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/35 focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800/50 ${
-                      isPinned ? 'bg-emerald-50 dark:bg-emerald-500/[0.08]' : ''
-                    }`}
-                  >
-                    <span className="font-mono-num text-sm text-slate-400 dark:text-slate-500 w-5 shrink-0">
-                      {idx + 1}
-                    </span>
+                return sortedGwScores.map((sc, idx) => {
+                  const mgr = season.managers[sc.colIndex];
+                  const maxVal = activeGwData.maxScore || 1;
+                  const pct =
+                    sc.value !== null ? Math.max(8, Math.round((sc.value / maxVal) * 100)) : 0;
+                  const isPinned = pinnedManager === sc.name;
+                  const lineup = gwLineups?.[sc.colIndex] ?? null;
+                  const isExpanded = expandedLineupCol === sc.colIndex;
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                            {sc.name}
+                  // Best starting XI player for this manager in this GW
+                  let topPlayer: { name: string; pts: number } | null = null;
+                  if (lineup && lineup.xi.length > 0) {
+                    const best = [...lineup.xi].sort((a, b) => b[1] - a[1])[0];
+                    const pInfo = best ? playersMap[String(best[0])] : null;
+                    if (pInfo) {
+                      topPlayer = { name: pInfo.n, pts: best[1] };
+                    }
+                  }
+                  const isWorstBench =
+                    lineup !== null && maxBenchGw > 0 && lineup.benchPoints === maxBenchGw;
+
+                  return (
+                    <div
+                      key={sc.colIndex}
+                      className={isPinned ? 'bg-emerald-50 dark:bg-emerald-500/[0.08]' : ''}
+                    >
+                      <div className="px-5 py-3.5 flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => mgr && onSelectManager(mgr)}
+                          className="flex-1 min-w-0 flex items-center gap-4 text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                        >
+                          <span className="font-mono-num text-sm text-slate-400 dark:text-slate-500 w-5 shrink-0">
+                            {idx + 1}
                           </span>
-                          {isPinned && (
-                            <Pin
-                              className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
-                              aria-label="Pinned"
-                            />
-                          )}
-                          {sc.isSeasonHigh && (
-                            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                              Season High
-                            </span>
-                          )}
-                          {sc.isSeasonLow && (
-                            <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 whitespace-nowrap">
-                              Season Low
-                            </span>
-                          )}
-                        </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {sc.isGwHigh && (
-                            <ArrowUp
-                              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
-                              aria-label="GW High"
-                            />
-                          )}
-                          {sc.isGwLow && (
-                            <ArrowDown
-                              className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"
-                              aria-label="GW Low"
-                            />
-                          )}
-                          <span
-                            className={`font-mono-num text-base font-bold ${
-                              sc.isGwHigh
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : sc.isGwLow
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-slate-900 dark:text-white'
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                  {sc.name}
+                                </span>
+                                {isPinned && (
+                                  <Pin
+                                    className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
+                                    aria-label="Pinned"
+                                  />
+                                )}
+                                {sc.isSeasonHigh && (
+                                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                    Season High
+                                  </span>
+                                )}
+                                {sc.isSeasonLow && (
+                                  <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 whitespace-nowrap">
+                                    Season Low
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {sc.isGwHigh && (
+                                  <ArrowUp
+                                    className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+                                    aria-label="GW High"
+                                  />
+                                )}
+                                {sc.isGwLow && (
+                                  <ArrowDown
+                                    className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"
+                                    aria-label="GW Low"
+                                  />
+                                )}
+                                <span
+                                  className={`font-mono-num text-base font-bold ${
+                                    sc.isGwHigh
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : sc.isGwLow
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : 'text-slate-900 dark:text-white'
+                                  }`}
+                                >
+                                  {sc.value ?? '—'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800/90 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-transform duration-200 ${
+                                  sc.isGwHigh
+                                    ? 'bg-emerald-500 dark:bg-emerald-400'
+                                    : sc.isGwLow
+                                    ? 'bg-rose-500 dark:bg-rose-400'
+                                    : isPinned
+                                    ? 'bg-sky-500 dark:bg-sky-400'
+                                    : 'bg-slate-400 dark:bg-slate-500'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+
+                            {lineup && (
+                              <div className="mt-1.5 flex items-center flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                                {topPlayer && (
+                                  <span>
+                                    Top:{' '}
+                                    <span className="font-sans font-medium text-slate-700 dark:text-slate-300">
+                                      {topPlayer.name}
+                                    </span>{' '}
+                                    ({topPlayer.pts})
+                                  </span>
+                                )}
+                                <span
+                                  className={
+                                    isWorstBench
+                                      ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                                      : ''
+                                  }
+                                >
+                                  Bench: {lineup.benchPoints}
+                                  {isWorstBench ? ' (Most left)' : ''}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </button>
+
+                        {lineup && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedLineupCol(isExpanded ? null : sc.colIndex)
+                            }
+                            aria-expanded={isExpanded}
+                            aria-label={`${isExpanded ? 'Hide' : 'Show'} ${sc.name} GW ${activeGwData.gw} XI`}
+                            className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors ${
+                              isExpanded
+                                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-slate-900 dark:border-white'
+                                : 'bg-slate-50 dark:bg-[#0F1728] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
                           >
-                            {sc.value ?? '—'}
-                          </span>
-                        </div>
+                            <span>XI</span>
+                            {isExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
                       </div>
 
-                      <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800/90 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-transform duration-200 ${
-                            sc.isGwHigh
-                              ? 'bg-emerald-500 dark:bg-emerald-400'
-                              : sc.isGwLow
-                              ? 'bg-rose-500 dark:bg-rose-400'
-                              : isPinned
-                              ? 'bg-sky-500 dark:bg-sky-400'
-                              : 'bg-slate-400 dark:bg-slate-500'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      {lineup && isExpanded && (
+                        <div className="px-5 pb-4 pt-1 bg-slate-50/80 dark:bg-[#0E1627]/80 border-t border-slate-200/70 dark:border-slate-800/70 space-y-3">
+                          <div>
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                              Starting XI ({sc.value ?? 0} pts)
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                              {lineup.xi.map(([elId, pts], pIdx) => {
+                                const p = playersMap[String(elId)];
+                                if (!p) return null;
+                                return (
+                                  <div
+                                    key={`xi-${elId}-${pIdx}`}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#152036] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span
+                                        className={`text-[9px] font-bold px-1 py-0.5 rounded border shrink-0 ${
+                                          POS_BADGE[p.p]
+                                        }`}
+                                      >
+                                        {p.p}
+                                      </span>
+                                      <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                                        {p.n}
+                                      </span>
+                                    </div>
+                                    <span
+                                      className={`font-mono-num font-bold shrink-0 ${
+                                        pts >= 8
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : pts <= 1
+                                          ? 'text-slate-400 dark:text-slate-500'
+                                          : 'text-slate-900 dark:text-white'
+                                      }`}
+                                    >
+                                      {pts}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1.5">
+                              Bench ({lineup.benchPoints} pts left behind)
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                              {lineup.bench.map(([elId, pts], pIdx) => {
+                                const p = playersMap[String(elId)];
+                                if (!p) return null;
+                                return (
+                                  <div
+                                    key={`bench-${elId}-${pIdx}`}
+                                    className="px-2.5 py-1.5 rounded-lg bg-amber-500/[0.06] border border-amber-500/25 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span
+                                        className={`text-[9px] font-bold px-1 py-0.5 rounded border shrink-0 ${
+                                          POS_BADGE[p.p]
+                                        }`}
+                                      >
+                                        {p.p}
+                                      </span>
+                                      <span className="truncate text-slate-700 dark:text-slate-300">
+                                        {p.n}
+                                      </span>
+                                    </div>
+                                    <span
+                                      className={`font-mono-num font-bold shrink-0 ${
+                                        pts >= 6
+                                          ? 'text-amber-700 dark:text-amber-300'
+                                          : 'text-slate-500 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {pts}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </button>
-                );
-              })}
+                  );
+                });
+              })()}
             </div>
           </div>
         </div>

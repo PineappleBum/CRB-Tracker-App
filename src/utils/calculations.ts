@@ -1376,7 +1376,8 @@ function escapeHtml(text: string): string {
 export function buildGwRecapText(
   season: ComputedSeason,
   gw: number,
-  appUrl: string = CRB_TRACKER_APP_URL
+  appUrl: string = CRB_TRACKER_APP_URL,
+  gwBenchPoints?: (number | null)[] | null
 ): string {
   const gwRow = season.gameweeks.find((g) => g.gw === gw && g.played);
   if (!gwRow) {
@@ -1391,6 +1392,23 @@ export function buildGwRecapText(
 
   const winners = rankedGw.filter((s) => s.value === gwRow.maxScore);
   const losers = rankedGw.filter((s) => s.value === gwRow.minScore);
+
+  // Worst bench blunder for this GW (when live lineup data is available)
+  let benchBlunderLine = '';
+  if (Array.isArray(gwBenchPoints) && gwBenchPoints.length === season.managers.length) {
+    let maxBench = 0;
+    for (const val of gwBenchPoints) {
+      if (typeof val === 'number' && val > maxBench) maxBench = val;
+    }
+    if (maxBench > 0) {
+      const benchVictims = season.managers
+        .filter((m) => gwBenchPoints[m.colIndex] === maxBench)
+        .map((m) => m.name);
+      if (benchVictims.length > 0) {
+        benchBlunderLine = `🪑 Bench Blunder: ${benchVictims.join(' & ')} (${maxBench} pts on bench)`;
+      }
+    }
+  }
 
   // Standings up to this specific GW
   const cumulative = season.managers.map((m) => {
@@ -1435,6 +1453,10 @@ export function buildGwRecapText(
     `📊 League Avg: ${gwRow.avgScore !== null ? gwRow.avgScore.toFixed(1) : '—'} pts`,
   ];
 
+  if (benchBlunderLine) {
+    lines.push(benchBlunderLine);
+  }
+
   if (topClimber) {
     lines.push(
       `📈 Biggest Mover: ${topClimber.name} (+${topClimber.delta} to ${ordinal(topClimber.rankNow)})`
@@ -1463,9 +1485,10 @@ export function buildGwRecapText(
 export function buildGwRecapHtml(
   season: ComputedSeason,
   gw: number,
-  appUrl: string = CRB_TRACKER_APP_URL
+  appUrl: string = CRB_TRACKER_APP_URL,
+  gwBenchPoints?: (number | null)[] | null
 ): string {
-  const plain = buildGwRecapText(season, gw, '');
+  const plain = buildGwRecapText(season, gw, '', gwBenchPoints);
   const htmlBody = plain
     .split('\n')
     .map((line) => (line ? escapeHtml(line) : ''))

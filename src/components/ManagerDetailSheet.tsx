@@ -1,16 +1,24 @@
-import { useEffect } from 'react';
-import { ArrowDown, ArrowUp, Pin, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Pin, Star, X } from 'lucide-react';
+import { PlayerPosition, SyncedFplDraftData } from '../types/draftAnalytics';
 import { ComputedSeason, ManagerSeasonStats, ordinal } from '../utils/calculations';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
 interface ManagerDetailSheetProps {
   season: ComputedSeason;
   manager: ManagerSeasonStats | null;
-  seasonTransactions?: number[] | null;
+  draftData?: SyncedFplDraftData | null;
   isPinned: boolean;
   onTogglePin: (managerName: string) => void;
   onClose: () => void;
 }
+
+const POS_BADGE: Record<PlayerPosition, string> = {
+  GKP: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35',
+  DEF: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+  MID: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
+  FWD: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35',
+};
 
 function formatDiff(val: number | null): { text: string; colorClass: string } {
   if (val === null) return { text: '—', colorClass: 'text-slate-400 dark:text-slate-500' };
@@ -22,11 +30,13 @@ function formatDiff(val: number | null): { text: string; colorClass: string } {
 export function ManagerDetailSheet({
   season,
   manager,
-  seasonTransactions = null,
+  draftData = null,
   isPinned,
   onTogglePin,
   onClose,
 }: ManagerDetailSheetProps) {
+  const [squadExpanded, setSquadExpanded] = useState(true);
+
   useEffect(() => {
     if (!manager) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -48,6 +58,7 @@ export function ManagerDetailSheet({
     monthName: g.monthName,
     entry: g.scores[manager.colIndex],
     leagueAvg: g.avgScore ?? 0,
+    benchPoints: draftData?.gwBreakdowns[g.gw]?.[manager.colIndex]?.benchPoints ?? null,
   }));
 
   const maxChartScore = Math.max(
@@ -59,26 +70,44 @@ export function ManagerDetailSheet({
   const vsLast = formatDiff(manager.vsLastSeasonDiff);
   const vsChamp = formatDiff(manager.vsChampDiff);
 
-  const managerTransactions =
-    seasonTransactions && typeof seasonTransactions[manager.colIndex] === 'number'
-      ? seasonTransactions[manager.colIndex]
-      : null;
+  const insight = draftData?.managerInsights[manager.colIndex] ?? null;
+  const playersMap = draftData?.players ?? {};
 
+  // Activity rank for transactions
   let transactionSubtitle = '';
-  if (managerTransactions !== null && seasonTransactions) {
-    const higherCount = seasonTransactions.filter((t) => t > managerTransactions).length;
-    const maxTx = Math.max(...seasonTransactions);
-    const minTx = Math.min(...seasonTransactions);
+  if (insight && draftData) {
+    const allTx = draftData.managerInsights.map((m) => m.transactionsTotal);
+    const higherCount = allTx.filter((t) => t > insight.transactionsTotal).length;
+    const maxTx = Math.max(...allTx);
+    const minTx = Math.min(...allTx);
     const rankLabel =
-      managerTransactions === maxTx
+      insight.transactionsTotal === maxTx
         ? 'Most active'
-        : managerTransactions === minTx
+        : insight.transactionsTotal === minTx
         ? 'Fewest'
         : `${ordinal(higherCount + 1)} most`;
-    const perGw =
-      season.playedGws > 0 ? `${(managerTransactions / season.playedGws).toFixed(1)}/GW` : '';
-    transactionSubtitle = perGw ? `${perGw} · ${rankLabel}` : rankLabel;
+    const snipedPart = insight.waiversSniped > 0 ? ` · ${insight.waiversSniped} sniped` : '';
+    transactionSubtitle = `${rankLabel}${snipedPart}`;
   }
+
+  // Bench points rank
+  let benchSubtitle = '';
+  if (insight && draftData) {
+    const avgBench =
+      season.playedGws > 0 ? (insight.totalBenchPoints / season.playedGws).toFixed(1) : '0.0';
+    const worstPart = insight.worstBenchGw
+      ? ` · Max ${insight.worstBenchGw.points} (GW${insight.worstBenchGw.gw})`
+      : '';
+    benchSubtitle = `${avgBench}/GW${worstPart}`;
+  }
+
+  // Draft vs Waiver split percentages
+  const splitTotal = insight ? insight.draftPointsEarned + insight.waiverPointsEarned : 0;
+  const draftPct =
+    insight && splitTotal > 0 ? Math.round((insight.draftPointsEarned / splitTotal) * 100) : 0;
+  const waiverPct = insight && splitTotal > 0 ? 100 - draftPct : 0;
+
+  const mvpPlayer = insight?.mvp ? playersMap[String(insight.mvp.elementId)] ?? null : null;
 
   const rankColor =
     manager.rank === 1
@@ -197,15 +226,15 @@ export function ManagerDetailSheet({
             </div>
           </div>
 
-          {/* 26/27 Live Pace & Last-4 Form */}
+          {/* 26/27 Live Pace, Form, Transactions & Bench */}
           {season.id === '2627' && (
             <section className="space-y-2.5">
               <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                Form &amp; Season Pace (After GW {season.playedGws})
+                Form, Activity &amp; Pace (After GW {season.playedGws})
               </h3>
               <div
                 className={`grid gap-px bg-slate-200 dark:bg-slate-800/70 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 ${
-                  managerTransactions !== null ? 'grid-cols-2' : 'grid-cols-3'
+                  insight ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'
                 }`}
               >
                 <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
@@ -248,18 +277,191 @@ export function ManagerDetailSheet({
                     Ali ({season.champSum2526AtStage ?? '—'})
                   </div>
                 </div>
-                {managerTransactions !== null && (
-                  <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">Transactions</div>
-                    <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
-                      {managerTransactions}
+                {insight && (
+                  <>
+                    <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Transactions</div>
+                      <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
+                        {insight.transactionsTotal}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                        {transactionSubtitle}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
-                      {transactionSubtitle}
+                    <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Bench Pts Left
+                      </div>
+                      <div className="font-mono-num text-xl font-bold text-amber-600 dark:text-amber-400 mt-1">
+                        {insight.totalBenchPoints}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                        {benchSubtitle}
+                      </div>
+                    </div>
+                    <div className="bg-slate-50 dark:bg-[#152036] p-3.5">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Draft Picks Kept
+                      </div>
+                      <div className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
+                        {insight.originalPicksRetained}
+                        <span className="text-sm font-normal text-slate-400">/15</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                        {draftPct}% draft · {waiverPct}% waiver
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Season MVP + Draft vs Waiver Split */}
+          {insight && (mvpPlayer || splitTotal > 0) && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Season MVP &amp; Points Source
+              </h3>
+              <div className="bg-slate-50 dark:bg-[#152036] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
+                {mvpPlayer && insight.mvp && (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
+                        <Star className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {mvpPlayer.n}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                              POS_BADGE[mvpPlayer.p]
+                            }`}
+                          >
+                            {mvpPlayer.p}
+                          </span>
+                          <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                            {mvpPlayer.t}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Season MVP · {insight.mvp.starts} starts for {manager.name}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono-num text-lg font-bold text-emerald-700 dark:text-emerald-400 leading-none">
+                        {insight.mvp.pointsForManager}
+                      </div>
+                      <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">
+                        pts
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {splitTotal > 0 && (
+                  <div className={mvpPlayer ? 'pt-2.5 border-t border-slate-200 dark:border-slate-800/80' : ''}>
+                    <div className="flex items-center justify-between text-[11px] font-mono-num mb-1.5">
+                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                        Draft Picks: {insight.draftPointsEarned} ({draftPct}%)
+                      </span>
+                      <span className="text-sky-700 dark:text-sky-400 font-semibold">
+                        Waivers: {insight.waiverPointsEarned} ({waiverPct}%)
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                      <div
+                        className="h-full bg-emerald-500 dark:bg-emerald-400"
+                        style={{ width: `${draftPct}%` }}
+                      />
+                      <div
+                        className="h-full bg-sky-500 dark:bg-sky-400"
+                        style={{ width: `${waiverPct}%` }}
+                      />
                     </div>
                   </div>
                 )}
               </div>
+            </section>
+          )}
+
+          {/* Current 15-Man Squad */}
+          {insight && insight.squad.length > 0 && (
+            <section className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setSquadExpanded((v) => !v)}
+                className="w-full flex items-center justify-between text-left group"
+              >
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  Current 15-Man Squad
+                </h3>
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200">
+                  <span>{squadExpanded ? 'Hide' : 'Show'}</span>
+                  {squadExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </button>
+
+              {squadExpanded && (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-[#152036] overflow-hidden">
+                  {insight.squad.map((sp) => {
+                    const p = playersMap[String(sp.elementId)];
+                    if (!p) return null;
+                    return (
+                      <div
+                        key={sp.elementId}
+                        className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded border w-9 text-center shrink-0 ${
+                              POS_BADGE[p.p]
+                            }`}
+                          >
+                            {p.p}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              {p.n}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono-num">
+                              {p.t} · {sp.starts} {sp.starts === 1 ? 'start' : 'starts'} · Season{' '}
+                              {p.pts}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                              sp.origin === 'draft'
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                : 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                            }`}
+                          >
+                            {sp.origin === 'draft' && sp.draftedRound !== null
+                              ? `Rd ${sp.draftedRound}`
+                              : 'Waiver'}
+                          </span>
+                          <span
+                            className="font-mono-num text-sm font-bold text-slate-900 dark:text-white w-9 text-right"
+                            title={`Starting points earned for ${manager.name}`}
+                          >
+                            {sp.pointsForManager}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
 
@@ -475,7 +677,10 @@ export function ManagerDetailSheet({
                       <div className="font-mono-num text-xs font-semibold text-slate-700 dark:text-slate-300">
                         GW {item.gw}
                       </div>
-                      <div className="text-[11px] text-slate-500">{item.monthName}</div>
+                      <div className="text-[11px] text-slate-500 font-mono-num">
+                        {item.monthName}
+                        {item.benchPoints !== null ? ` · Bench ${item.benchPoints}` : ''}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {item.entry.isGwHigh && (
@@ -495,7 +700,7 @@ export function ManagerDetailSheet({
                           item.entry.isGwHigh
                             ? 'text-emerald-700 dark:text-emerald-300'
                             : item.entry.isGwLow
-                            ? 'text-rose-600 dark:text-rose-300'
+                            ? 'text-rose-600 dark:text-rose-400'
                             : 'text-slate-900 dark:text-white'
                         }`}
                       >

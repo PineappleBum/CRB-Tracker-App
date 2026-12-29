@@ -48,6 +48,14 @@ import {
   CloudPredictionSeasonConfig,
   resolvePredictionSeason,
 } from './utils/predictions';
+import {
+  DraftBoardPick,
+  DraftPlayerInfo,
+  DraftTransactionItem,
+  ManagerDraftInsight,
+  ManagerGwLineup,
+  SyncedFplDraftData,
+} from './types/draftAnalytics';
 
 const PINNED_STORAGE_KEY = 'crb_draft_pinned_manager';
 const THEME_STORAGE_KEY = 'crb_draft_theme';
@@ -132,11 +140,7 @@ export default function App() {
   const [cloudGwTimestampsBySeason, setCloudGwTimestampsBySeason] = useState<
     Record<string, Record<number, number>>
   >({});
-  const [autoSynced2627, setAutoSynced2627] = useState<{
-    updatedAtMs: number;
-    gameweeks: Record<number, number[]>;
-    transactions: number[] | null;
-  } | null>(null);
+  const [autoSynced2627, setAutoSynced2627] = useState<SyncedFplDraftData | null>(null);
   const [cloudCupsBySeason, setCloudCupsBySeason] = useState<
     Record<string, Partial<Record<EditableCupKey, CupBracketRecord>>>
   >({});
@@ -283,11 +287,52 @@ export default function App() {
             ? (json.transactions as number[])
             : null;
 
+        const parsedGwBreakdowns: Record<number, ManagerGwLineup[]> = {};
+        if (json?.gwBreakdowns && typeof json.gwBreakdowns === 'object') {
+          for (const [gwStr, list] of Object.entries(json.gwBreakdowns)) {
+            const gw = Number(gwStr);
+            if (Number.isInteger(gw) && Array.isArray(list) && list.length === 8) {
+              parsedGwBreakdowns[gw] = list as ManagerGwLineup[];
+            }
+          }
+        }
+
+        const parsedPlayers =
+          json?.players && typeof json.players === 'object'
+            ? (json.players as Record<string, DraftPlayerInfo>)
+            : {};
+        const parsedInsights = Array.isArray(json?.managerInsights)
+          ? (json.managerInsights as ManagerDraftInsight[])
+          : [];
+        const parsedDraftPicks = Array.isArray(json?.draftPicks)
+          ? (json.draftPicks as DraftBoardPick[])
+          : [];
+        const parsedTxLog = Array.isArray(json?.transactionLog)
+          ? (json.transactionLog as DraftTransactionItem[])
+          : [];
+
         if (!cancelled && Object.keys(parsed).length > 0) {
           setAutoSynced2627({
+            seasonId: typeof json?.seasonId === 'string' ? json.seasonId : '2627',
+            leagueId: typeof json?.leagueId === 'number' ? json.leagueId : 25486,
+            leagueName: typeof json?.leagueName === 'string' ? json.leagueName : "No Ali's Club",
+            teamId: typeof json?.teamId === 'number' ? json.teamId : 135573,
+            updatedAt: typeof json?.updatedAt === 'string' ? json.updatedAt : '',
             updatedAtMs: Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now(),
-            gameweeks: parsed,
+            currentEvent: typeof json?.currentEvent === 'number' ? json.currentEvent : 0,
+            currentEventFinished: Boolean(json?.currentEventFinished),
+            latestSyncedGw:
+              typeof json?.latestSyncedGw === 'number'
+                ? json.latestSyncedGw
+                : Math.max(...Object.keys(parsed).map(Number)),
+            managers: Array.isArray(json?.managers) ? (json.managers as string[]) : [],
             transactions: parsedTransactions,
+            gameweeks: parsed,
+            players: parsedPlayers,
+            managerInsights: parsedInsights,
+            gwBreakdowns: parsedGwBreakdowns,
+            draftPicks: parsedDraftPicks,
+            transactionLog: parsedTxLog,
           });
         }
       } catch {
@@ -777,6 +822,7 @@ export default function App() {
           pinnedManager={pinnedManager}
           isAdmin={isAdmin}
           lastScoreUpdatedAt={activeLastScoreUpdatedAt}
+          draftData={effectiveSeasonId === '2627' ? autoSynced2627 : null}
           onSelectManager={(mgr) => setSelectedManagerCol(mgr.colIndex)}
           onGoToGameweeks={() => setActiveTab('gameweeks')}
           onGoToCups={() => setActiveTab('cups')}
@@ -791,6 +837,7 @@ export default function App() {
           pinnedManager={pinnedManager}
           isAdmin={isAdmin}
           lastScoreUpdatedAt={activeLastScoreUpdatedAt}
+          draftData={effectiveSeasonId === '2627' ? autoSynced2627 : null}
           onSelectManager={(mgr) => setSelectedManagerCol(mgr.colIndex)}
           onEditGw={(gw) => openScoreEntry(gw)}
         />
@@ -862,9 +909,7 @@ export default function App() {
       <ManagerDetailSheet
         season={season}
         manager={activeManager}
-        seasonTransactions={
-          effectiveSeasonId === '2627' ? autoSynced2627?.transactions ?? null : null
-        }
+        draftData={effectiveSeasonId === '2627' ? autoSynced2627 : null}
         isPinned={activeManager !== null && pinnedManager === activeManager.name}
         onTogglePin={handleTogglePin}
         onClose={() => setSelectedManagerCol(null)}
