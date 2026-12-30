@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Award,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -25,6 +26,7 @@ import {
 import { ChampionsLeagueRecord, computeChampionsLeague } from '../utils/championsLeague';
 import { buildGwCupRecapLines } from '../utils/cupBrackets';
 import { MedalIcon, MotmCounts } from './MedalIcons';
+import { SeasonRecapModal } from './SeasonRecapModal';
 
 type SubMode = 'gw' | 'months' | 'matrix';
 
@@ -82,6 +84,7 @@ export function GameweeksView({
   const [expandedLineupCol, setExpandedLineupCol] = useState<number | null>(null);
   const [highlightCol, setHighlightCol] = useState<number | null>(null);
   const [copiedRecap, setCopiedRecap] = useState(false);
+  const [seasonRecapOpen, setSeasonRecapOpen] = useState(false);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -96,6 +99,7 @@ export function GameweeksView({
     setExpandedLineupCol(null);
     setHighlightCol(null);
     setCopiedRecap(false);
+    setSeasonRecapOpen(false);
   }, [season.id, isFull, playedGws]);
 
   useEffect(() => {
@@ -384,6 +388,16 @@ export function GameweeksView({
                         <span>Copy Recap</span>
                       </>
                     )}
+                  </button>
+                )}
+                {activeGwData.gw === season.totalGws && (
+                  <button
+                    type="button"
+                    onClick={() => setSeasonRecapOpen(true)}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-amber-500/15 border border-amber-400/50 dark:border-amber-500/40 font-sans text-xs font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5 hover:bg-amber-500/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    <span>Season Recap</span>
                   </button>
                 )}
                 {isEditableSeason && isAdmin && onEditGw && (
@@ -1051,6 +1065,15 @@ export function GameweeksView({
             </div>
           </div>
         </div>
+      )}
+
+      {seasonRecapOpen && (
+        <SeasonRecapModal
+          season={season}
+          seasonCups={seasonCups}
+          draftData={draftData}
+          onClose={() => setSeasonRecapOpen(false)}
+        />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
+import { AlertTriangle, Award, ChevronRight, Pin, Plus, Trophy } from 'lucide-react';
 import { CupCompetition, CupSide } from '../data/seasonsData';
 import { SyncedFplDraftData } from '../types/draftAnalytics';
 import {
@@ -10,6 +10,7 @@ import {
 import { DraftWaiversView } from './DraftWaiversView';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 import { PositionChart } from './PositionChart';
+import { SeasonRecapModal } from './SeasonRecapModal';
 
 type SortKey = 'rank' | 'form' | 'motm';
 type StandingsSubView = 'table' | 'draft';
@@ -109,7 +110,10 @@ export function StandingsView({
   );
   const [sortBy, setSortBy] = useState<SortKey>('rank');
   const [subView, setSubView] = useState<StandingsSubView>('table');
+  const [recapOpen, setRecapOpen] = useState(false);
   const effectiveSubView: StandingsSubView = draftData ? subView : 'table';
+  const canShowSeasonRecap = season.playedGws > 0 || season.config.type === 'monthly';
+  const isSeasonComplete = season.config.type === 'monthly' || season.playedGws >= season.totalGws;
 
   // Reset form sort if switching away from 26/27
   const effectiveSort: SortKey = !isLive && sortBy === 'form' ? 'rank' : sortBy;
@@ -320,6 +324,20 @@ export function StandingsView({
               className="min-h-[44px] px-4 py-2 rounded-lg bg-white dark:bg-[#152036] border border-slate-200 dark:border-slate-800 text-sm font-medium text-amber-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Cup Brackets
+            </button>
+          )}
+          {canShowSeasonRecap && (
+            <button
+              type="button"
+              onClick={() => setRecapOpen(true)}
+              className={`min-h-[44px] px-4 py-2 rounded-lg border text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isSeasonComplete
+                  ? 'bg-amber-500/15 dark:bg-amber-500/15 border-amber-400/50 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25'
+                  : 'bg-white dark:bg-[#152036] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>Season Recap</span>
             </button>
           )}
         </div>
@@ -918,6 +936,15 @@ export function StandingsView({
       {/* League Position Progression Chart */}
       <PositionChart season={season} pinnedManager={pinnedManager} />
         </>
+      )}
+
+      {recapOpen && (
+        <SeasonRecapModal
+          season={season}
+          seasonCups={seasonCups}
+          draftData={draftData}
+          onClose={() => setRecapOpen(false)}
+        />
       )}
     </div>
   );
