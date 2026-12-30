@@ -20,3 +20,8 @@
 10. **Immutable Field Tampering**: Admin updates `/gameweeks/2627_gw_17` and attempts to change `createdAt` or `gw`.
 11. **Identity Spoofing**: Admin sets `updatedBy` to a different UID than `request.auth.uid`.
 12. **Unscoped List Scraping**: Client queries `/gameweeks` without filtering `visibility == 'public'` and `seasonId == '2627'` (or queries `/admins` collection).
+
+## 3. Champions League Collection (`/championsLeagues/{seasonId}`) Invariants
+- Public read (`get`/`list` where `visibility == 'public'`), verified admin-only `create`, `update`, and `delete`.
+- Strict schema blueprint (`isValidChampionsLeague`): exact keys `['seasonId', 'startGw', 'groupGws', 'sfGws', 'finalGw', 'teams', 'fixturesCsv', 'koTieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt']`, bounded 7-GW list (`1..38`), 2-GW SF list (`1..38`), 1-GW Final (`1..38`), 8 bounded team strings (`1..60`), exact 111-char round-robin `fixturesCsv` regex, 3-int `koTieBreakers` (`0..2`), immutable `seasonId`/`visibility`/`createdAt`, and strict `request.time` timestamps.
+

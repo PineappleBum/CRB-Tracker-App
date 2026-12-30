@@ -43,6 +43,7 @@ import {
   EditableCupKey,
   resolveSeasonCups,
 } from './utils/cupBrackets';
+import { ChampionsLeagueRecord } from './utils/championsLeague';
 import {
   CloudPredictionEntry,
   CloudPredictionSeasonConfig,
@@ -143,6 +144,9 @@ export default function App() {
   const [autoSynced2627, setAutoSynced2627] = useState<SyncedFplDraftData | null>(null);
   const [cloudCupsBySeason, setCloudCupsBySeason] = useState<
     Record<string, Partial<Record<EditableCupKey, CupBracketRecord>>>
+  >({});
+  const [cloudChampionsLeaguesBySeason, setCloudChampionsLeaguesBySeason] = useState<
+    Record<string, ChampionsLeagueRecord>
   >({});
   const [cloudPredictionConfigs, setCloudPredictionConfigs] = useState<
     Record<string, CloudPredictionSeasonConfig>
@@ -473,6 +477,75 @@ export default function App() {
     return unsubscribe;
   }, [authReady]);
 
+  // Subscribe to public Champions League draws across live/custom seasons
+  useEffect(() => {
+    if (!authReady) return;
+    const collectionPath = 'championsLeagues';
+    const clQuery = query(
+      collection(db, collectionPath),
+      where('visibility', '==', 'public'),
+      limit(25)
+    );
+
+    const unsubscribe = onSnapshot(
+      clQuery,
+      (snapshot) => {
+        const next: Record<string, ChampionsLeagueRecord> = {};
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const seasonId = typeof data.seasonId === 'string' ? data.seasonId : '';
+          const groupGws = Array.isArray(data.groupGws)
+            ? data.groupGws.map((n: unknown) => Number(n))
+            : [];
+          const sfGws = Array.isArray(data.sfGws)
+            ? data.sfGws.map((n: unknown) => Number(n))
+            : [];
+          const teams = Array.isArray(data.teams)
+            ? data.teams.map((t: unknown) => String(t ?? '').trim())
+            : [];
+          const koTieBreakers = Array.isArray(data.koTieBreakers)
+            ? data.koTieBreakers.map((n: unknown) => Number(n))
+            : [0, 0, 0];
+
+          if (
+            /^[0-9]{4}$/.test(seasonId) &&
+            typeof data.startGw === 'number' &&
+            groupGws.length === 7 &&
+            groupGws.every((g) => Number.isInteger(g) && g >= 1 && g <= 38) &&
+            sfGws.length === 2 &&
+            sfGws.every((g) => Number.isInteger(g) && g >= 1 && g <= 38) &&
+            typeof data.finalGw === 'number' &&
+            Number.isInteger(data.finalGw) &&
+            data.finalGw >= 1 &&
+            data.finalGw <= 38 &&
+            teams.length === 8 &&
+            teams.every((t) => t.length > 0) &&
+            typeof data.fixturesCsv === 'string' &&
+            data.fixturesCsv.length === 111 &&
+            koTieBreakers.length === 3
+          ) {
+            next[seasonId] = {
+              seasonId,
+              startGw: data.startGw,
+              groupGws,
+              sfGws: [sfGws[0], sfGws[1]],
+              finalGw: data.finalGw,
+              teams,
+              fixturesCsv: data.fixturesCsv,
+              koTieBreakers: [koTieBreakers[0], koTieBreakers[1], koTieBreakers[2]],
+            };
+          }
+        });
+        setCloudChampionsLeaguesBySeason(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, collectionPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady]);
+
   // Subscribe to public Premier League prediction season configs
   useEffect(() => {
     if (!authReady) return;
@@ -636,13 +709,18 @@ export default function App() {
   const resolvedCupsBySeason = useMemo<Record<string, Record<string, CupCompetition>>>(() => {
     const map: Record<string, Record<string, CupCompetition>> = {};
     for (const s of allSeasons) {
-      const resolved = resolveSeasonCups(s, cloudCupsBySeason[s.id] ?? {});
+      const resolved = resolveSeasonCups(
+        s,
+        cloudCupsBySeason[s.id] ?? {},
+        cloudChampionsLeaguesBySeason[s.id] ?? null,
+        s.id === '2627' ? autoSynced2627 : null
+      );
       if (resolved) {
         map[s.id] = resolved;
       }
     }
     return map;
-  }, [allSeasons, cloudCupsBySeason]);
+  }, [allSeasons, cloudCupsBySeason, cloudChampionsLeaguesBySeason, autoSynced2627]);
 
   const hasCupsBySeason = useMemo<Record<string, boolean>>(() => {
     const map: Record<string, boolean> = {};
@@ -847,8 +925,12 @@ export default function App() {
         <CupView
           season={season}
           seasonCups={resolvedSeasonCups}
+          championsLeagueRecord={cloudChampionsLeaguesBySeason[effectiveSeasonId] ?? null}
+          draftData={effectiveSeasonId === '2627' ? autoSynced2627 : null}
+          pinnedManager={pinnedManager}
           isAdmin={isAdmin}
           notice={cupNotice}
+          onNotice={(msg) => setCupNotice(msg)}
           onJumpToSeason={(id) => {
             setSelectedSeason(id);
             setActiveTab('cups');

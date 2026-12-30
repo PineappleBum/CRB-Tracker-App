@@ -473,5 +473,127 @@ service cloud.firestore {
         && isValidPredictionEntryId(entryId)
         && isAdmin();
     }
+
+    // --- Champions League Validation Primitives ---
+    function isValidGwNumber(val) {
+      return val is int && val >= 1 && val <= 38;
+    }
+
+    function isValidClTeamName(val) {
+      return val is string && val.size() >= 1 && val.size() <= 60;
+    }
+
+    function isValidClGroupGws(gws) {
+      return gws is list
+        && gws.size() == 7
+        && isValidGwNumber(gws[0])
+        && isValidGwNumber(gws[1])
+        && isValidGwNumber(gws[2])
+        && isValidGwNumber(gws[3])
+        && isValidGwNumber(gws[4])
+        && isValidGwNumber(gws[5])
+        && isValidGwNumber(gws[6]);
+    }
+
+    function isValidClSfGws(gws) {
+      return gws is list
+        && gws.size() == 2
+        && isValidGwNumber(gws[0])
+        && isValidGwNumber(gws[1]);
+    }
+
+    function isValidClTeams(teams) {
+      return teams is list
+        && teams.size() == 8
+        && isValidClTeamName(teams[0])
+        && isValidClTeamName(teams[1])
+        && isValidClTeamName(teams[2])
+        && isValidClTeamName(teams[3])
+        && isValidClTeamName(teams[4])
+        && isValidClTeamName(teams[5])
+        && isValidClTeamName(teams[6])
+        && isValidClTeamName(teams[7]);
+    }
+
+    function isValidClFixturesCsv(val) {
+      return val is string
+        && val.size() == 111
+        && val.matches('^[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7](;[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7]){6}$');
+    }
+
+    function isValidClTieBreakers(tbs) {
+      return tbs is list
+        && tbs.size() == 3
+        && tbs[0] is int && tbs[0] >= 0 && tbs[0] <= 2
+        && tbs[1] is int && tbs[1] >= 0 && tbs[1] <= 2
+        && tbs[2] is int && tbs[2] >= 0 && tbs[2] <= 2;
+    }
+
+    function isValidChampionsLeague(data) {
+      return data.keys().hasAll([
+          'seasonId', 'startGw', 'groupGws', 'sfGws', 'finalGw', 'teams',
+          'fixturesCsv', 'koTieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonId', 'startGw', 'groupGws', 'sfGws', 'finalGw', 'teams',
+          'fixturesCsv', 'koTieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.seasonId is string
+        && data.seasonId.size() == 4
+        && data.seasonId.matches('^[0-9]{4}$')
+        && data.startGw is int
+        && data.startGw >= 1
+        && data.startGw <= 29
+        && isValidClGroupGws(data.groupGws)
+        && isValidClSfGws(data.sfGws)
+        && isValidGwNumber(data.finalGw)
+        && isValidClTeams(data.teams)
+        && isValidClFixturesCsv(data.fixturesCsv)
+        && isValidClTieBreakers(data.koTieBreakers)
+        && data.visibility is string
+        && data.visibility.size() == 6
+        && data.visibility == 'public'
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /championsLeagues/{seasonId} ---
+    // Public read-only Champions League draw & schedule; verified admin-only writes
+    match /championsLeagues/{seasonId} {
+      allow get: if isValidSeasonId(seasonId)
+        && (resource == null || existing().visibility == 'public');
+
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isValidChampionsLeague(incoming())
+        && seasonId == incoming().seasonId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isValidChampionsLeague(incoming())
+        && seasonId == incoming().seasonId
+        && incoming().seasonId == existing().seasonId
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'startGw', 'groupGws', 'sfGws', 'finalGw', 'teams', 'fixturesCsv',
+          'koTieBreakers', 'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidSeasonId(seasonId)
+        && isAdmin();
+    }
   }
 }

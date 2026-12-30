@@ -336,6 +336,88 @@
         "updatedAt"
       ]
     },
+    "ChampionsLeague": {
+      "title": "ChampionsLeague",
+      "description": "Season Champions League tournament with randomized 7-GW round-robin league phase fixtures, 2-legged semi-finals, and 1-leg final.",
+      "type": "object",
+      "properties": {
+        "seasonId": {
+          "type": "string",
+          "description": "4-digit season identifier (e.g. 2627).",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "startGw": {
+          "type": "integer",
+          "description": "Starting gameweek number (default 23, range 1..29)."
+        },
+        "groupGws": {
+          "type": "array",
+          "description": "Ordered 7-element integer list of gameweeks for the 7 league-phase rounds (1..38)."
+        },
+        "sfGws": {
+          "type": "array",
+          "description": "Ordered 2-element integer list of gameweeks for the 2-legged semi-finals (1..38)."
+        },
+        "finalGw": {
+          "type": "integer",
+          "description": "Single gameweek number for the 1-leg final (1..38)."
+        },
+        "teams": {
+          "type": "array",
+          "description": "Ordered 8-element string list of participating team names (1..60 chars each)."
+        },
+        "fixturesCsv": {
+          "type": "string",
+          "description": "Semicolon-separated 7 rounds of 4 comma-separated team-index pairs (e.g. 0-1,2-3,4-5,6-7;...).",
+          "minLength": 111,
+          "maxLength": 111,
+          "pattern": "^[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7](;[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7],[0-7]-[0-7]){6}$"
+        },
+        "koTieBreakers": {
+          "type": "array",
+          "description": "3-element integer list [sf1, sf2, final] for optional manual tie-breakers (0 = auto, 1 = Side A, 2 = Side B)."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Read visibility marker for public league tables.",
+          "enum": ["public"],
+          "minLength": 6,
+          "maxLength": 6
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Authenticated admin UID that started or updated this tournament.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the Champions League draw was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "seasonId",
+        "startGw",
+        "groupGws",
+        "sfGws",
+        "finalGw",
+        "teams",
+        "fixturesCsv",
+        "koTieBreakers",
+        "visibility",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminRecord": {
       "title": "AdminRecord",
       "description": "Trusted admin marker document keyed by Firebase Auth UID (managed server-side only).",
@@ -372,6 +454,10 @@
     "/predictionEntries/{entryId}": {
       "schema": { "$ref": "#/entities/PredictionEntry" },
       "description": "Submitted 1-20 Premier League predictions per participant; editable by verified signed-in users while season is unlocked and by admin anytime."
+    },
+    "/championsLeagues/{seasonId}": {
+      "schema": { "$ref": "#/entities/ChampionsLeague" },
+      "description": "Live season Champions League draw, schedule, and knockout tie-breakers (public read-only, admin-only write)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

@@ -7,7 +7,13 @@ import {
   SeasonId,
   normalizeName,
 } from '../data/seasonsData';
+import type { SyncedFplDraftData } from '../types/draftAnalytics';
 import type { ComputedSeason } from './calculations';
+import {
+  ChampionsLeagueRecord,
+  buildChampionsLeagueCupCompetition,
+  computeChampionsLeague,
+} from './championsLeague';
 
 export type EditableCupKey = 'league_cup' | 'fa_cup';
 
@@ -484,7 +490,9 @@ export function buildCupCompetitionFromBracket(
  */
 export function resolveSeasonCups(
   season: ComputedSeason,
-  cloudCupsForSeason: Partial<Record<EditableCupKey, CupBracketRecord>> = {}
+  cloudCupsForSeason: Partial<Record<EditableCupKey, CupBracketRecord>> = {},
+  cloudChampionsLeague?: ChampionsLeagueRecord | null,
+  draftData?: SyncedFplDraftData | null
 ): Record<string, CupCompetition> | undefined {
   const staticCups = CUP_SEASONS[season.id];
   const supportsEditableCups = season.id === '2627' || Boolean(season.config.isCustom);
@@ -497,7 +505,7 @@ export function resolveSeasonCups(
         'League Cup': { subtitle: CUP_ROUND_META.league_cup.scheduleText },
         'FA Cup': { subtitle: CUP_ROUND_META.fa_cup.scheduleText },
         'Champions League': {
-          subtitle: 'Group & knockout tournament — schedule to be announced',
+          subtitle: '7-GW League Phase (GW 23–29) · 2-Legged SFs · 1-Leg Final',
         },
       };
 
@@ -509,6 +517,13 @@ export function resolveSeasonCups(
       baseCups[CUP_KEY_TO_NAME[key]] = buildCupCompetitionFromBracket(cloudDoc, season);
     }
   });
+
+  if (cloudChampionsLeague) {
+    const computedCl = computeChampionsLeague(cloudChampionsLeague, season, draftData);
+    if (computedCl) {
+      baseCups['Champions League'] = buildChampionsLeagueCupCompetition(computedCl);
+    }
+  }
 
   return baseCups;
 }

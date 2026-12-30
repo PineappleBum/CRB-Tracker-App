@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Check, Pencil, Star, Trophy } from 'lucide-react';
 import { CupCompetition, CupSide, CupTie, SeasonId } from '../data/seasonsData';
+import { SyncedFplDraftData } from '../types/draftAnalytics';
 import { ComputedSeason } from '../utils/calculations';
+import { ChampionsLeagueRecord } from '../utils/championsLeague';
 import { CUP_NAME_TO_KEY, EditableCupKey } from '../utils/cupBrackets';
+import { ChampionsLeagueView } from './ChampionsLeagueView';
 
 interface CupViewProps {
   season: ComputedSeason;
   seasonCups?: Record<string, CupCompetition>;
+  championsLeagueRecord?: ChampionsLeagueRecord | null;
+  draftData?: SyncedFplDraftData | null;
+  pinnedManager?: string | null;
   isAdmin: boolean;
   notice?: string | null;
+  onNotice?: (msg: string) => void;
   onJumpToSeason: (season: SeasonId) => void;
   onEditCup?: (cupKey: EditableCupKey) => void;
 }
@@ -323,8 +330,12 @@ function CompetitionBracket({
 export function CupView({
   season,
   seasonCups,
+  championsLeagueRecord = null,
+  draftData = null,
+  pinnedManager = null,
   isAdmin,
   notice,
+  onNotice,
   onJumpToSeason,
   onEditCup,
 }: CupViewProps) {
@@ -422,13 +433,25 @@ export function CupView({
         </div>
       )}
 
-      {currentComp && (
-        <CompetitionBracket
-          name={activeName}
-          competition={currentComp}
-          canEdit={Boolean(isAdmin && editableKey && onEditCup)}
-          onEdit={editableKey && onEditCup ? () => onEditCup(editableKey) : undefined}
+      {activeName === 'Champions League' && canEditSeasonCups ? (
+        <ChampionsLeagueView
+          season={season}
+          cloudRecord={championsLeagueRecord}
+          draftData={draftData}
+          pinnedManager={pinnedManager}
+          isAdmin={isAdmin}
+          canManage={canEditSeasonCups}
+          onNotice={(msg) => onNotice?.(msg)}
         />
+      ) : (
+        currentComp && (
+          <CompetitionBracket
+            name={activeName}
+            competition={currentComp}
+            canEdit={Boolean(isAdmin && editableKey && onEditCup)}
+            onEdit={editableKey && onEditCup ? () => onEditCup(editableKey) : undefined}
+          />
+        )
       )}
     </div>
   );
