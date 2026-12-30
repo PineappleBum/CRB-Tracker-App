@@ -190,7 +190,7 @@ export function SeasonRecapModal({
                     <div>
                       <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                         <Crown className="w-4 h-4" />
-                        <span>{recap.isComplete ? 'Overall Champion' : 'Current Leader'}</span>
+                        <span>{recap.isComplete ? 'Winner' : 'Current Leader'}</span>
                       </div>
                       <div className="mt-1 font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white leading-none">
                         {recap.champion.managers.join(' & ')}
@@ -205,7 +205,9 @@ export function SeasonRecapModal({
                         {recap.champion.marginOverSecond !== null &&
                           recap.champion.marginOverSecond > 0 && (
                             <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                              Won by +{recap.champion.marginOverSecond} pts
+                              {recap.isComplete ? 'Won by' : 'Leads by'} +
+                              {recap.champion.marginOverSecond}{' '}
+                              {recap.champion.marginOverSecond === 1 ? 'pt' : 'pts'}
                             </span>
                           )}
                       </div>
@@ -236,7 +238,9 @@ export function SeasonRecapModal({
                       )}
                       {recap.woodenSpoon && (
                         <div className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/25 font-mono-num">
-                          <span className="text-rose-700 dark:text-rose-300">Wooden Spoon: </span>
+                          <span className="text-rose-700 dark:text-rose-300">
+                            {recap.isComplete ? 'Wooden Spoon: ' : 'Currently Bottom: '}
+                          </span>
                           <span className="font-sans font-semibold text-slate-900 dark:text-white">
                             {recap.woodenSpoon.managers.join(' & ')}
                           </span>{' '}
@@ -256,7 +260,9 @@ export function SeasonRecapModal({
                   <div className="flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                      Cup Winners
+                      {recap.isComplete || recap.cupWinners.every((c) => c.decided)
+                        ? 'Cup Winners'
+                        : 'Cup Winners (So Far)'}
                     </h3>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -292,7 +298,9 @@ export function SeasonRecapModal({
                     <div className="flex items-center gap-2">
                       <MedalIcon tier="gold" size={16} />
                       <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                        Manager of the Month Wins
+                        {recap.isComplete
+                          ? 'Manager of the Month Wins'
+                          : 'Manager of the Month Wins (So Far)'}
                       </h3>
                     </div>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
@@ -504,7 +512,8 @@ export function SeasonRecapModal({
                     {recap.seasonTopPlayers.length > 0 && (
                       <div className="bg-white dark:bg-[#131C2E] border border-amber-400/35 dark:border-amber-500/25 rounded-xl p-3.5">
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                          Player of the Season (Most Points Started)
+                          {recap.isComplete ? 'Player of the Season' : 'Top Player So Far'} (Most
+                          Points Started)
                         </div>
                         <div className="mt-1.5 space-y-1">
                           {recap.seasonTopPlayers.map((p, idx) => (
@@ -518,14 +527,15 @@ export function SeasonRecapModal({
                                 </span>
                               </div>
                               <div className="text-xs text-slate-500 dark:text-slate-400">
-                                {p.managerName} · {p.club} ({p.position}) · {p.starts} starts
+                                {p.managerName} · {p.club} ({p.position}) · {p.starts}{' '}
+                                {p.starts === 1 ? 'start' : 'starts'}
                               </div>
                             </div>
                           ))}
                         </div>
                         {recap.overallFplTopPlayer && (
                           <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400">
-                            Overall FPL Top Scorer:{' '}
+                            {recap.isComplete ? 'Overall FPL Top Scorer:' : 'Current FPL Top Scorer:'}{' '}
                             <span className="font-semibold text-slate-800 dark:text-slate-200">
                               {recap.overallFplTopPlayer.playerName}
                             </span>{' '}
@@ -614,7 +624,7 @@ export function SeasonRecapModal({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
-                          Net pts gained
+                          {recap.bestTransferNet.netDiff >= 0 ? 'Net pts gained' : 'Net pts diff'}
                         </div>
                       </div>
                     )}
@@ -648,7 +658,9 @@ export function SeasonRecapModal({
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-sky-500" />
                     <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                      Season Awards &amp; Superlatives
+                      {recap.isComplete
+                        ? 'Season Awards & Superlatives'
+                        : 'Season Leaders & Superlatives'}
                     </h3>
                   </div>
 
@@ -664,7 +676,8 @@ export function SeasonRecapModal({
                           </div>
                         </div>
                         <span className="font-mono-num text-sm font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                          {recap.mostWeeksAtTop.weeks} GWs
+                          {recap.mostWeeksAtTop.weeks}{' '}
+                          {recap.mostWeeksAtTop.weeks === 1 ? 'GW' : 'GWs'}
                         </span>
                       </div>
                     )}
@@ -680,7 +693,8 @@ export function SeasonRecapModal({
                           </div>
                         </div>
                         <span className="font-mono-num text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                          {recap.bestAboveAvgStreak.streak} GWs
+                          {recap.bestAboveAvgStreak.streak}{' '}
+                          {recap.bestAboveAvgStreak.streak === 1 ? 'GW' : 'GWs'}
                         </span>
                       </div>
                     )}
@@ -794,7 +808,8 @@ export function SeasonRecapModal({
                           </div>
                         </div>
                         <span className="font-mono-num text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                          {recap.mostGoalsSquad.goals} goals
+                          {recap.mostGoalsSquad.goals}{' '}
+                          {recap.mostGoalsSquad.goals === 1 ? 'goal' : 'goals'}
                         </span>
                       </div>
                     )}
@@ -844,7 +859,11 @@ export function SeasonRecapModal({
                           </div>
                         </div>
                         <span className="font-mono-num text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                          {recap.closestMonth.margin === 0 ? 'Tie' : `by ${recap.closestMonth.margin}`}
+                          {recap.closestMonth.margin === 0
+                            ? 'Tie'
+                            : `by ${recap.closestMonth.margin} ${
+                                recap.closestMonth.margin === 1 ? 'pt' : 'pts'
+                              }`}
                         </span>
                       </div>
                     )}
@@ -860,7 +879,8 @@ export function SeasonRecapModal({
                           </div>
                         </div>
                         <span className="font-mono-num text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                          +{recap.biggestMonthBlowout.margin} pts
+                          +{recap.biggestMonthBlowout.margin}{' '}
+                          {recap.biggestMonthBlowout.margin === 1 ? 'pt' : 'pts'}
                         </span>
                       </div>
                     )}

@@ -800,27 +800,29 @@ export function buildSeasonRecapText(
 
   const lines: string[] = [`🏆 ${recap.seasonTitle} — ${headerTag}`];
 
-  // Overall Champion & Final Standings
+  // Overall Winner / Current Leader & Wooden Spoon / Currently Bottom
   if (recap.champion) {
-    const label = recap.isComplete ? 'Overall Champion' : 'Current Leader';
+    const label = recap.isComplete ? 'Winner' : 'Current Leader';
+    const margin = recap.champion.marginOverSecond;
     const marginText =
-      recap.champion.marginOverSecond !== null && recap.champion.marginOverSecond > 0
-        ? ` (+${recap.champion.marginOverSecond} pts)`
+      margin !== null && margin > 0
+        ? ` (${recap.isComplete ? 'won by' : 'leads by'} +${margin} ${margin === 1 ? 'pt' : 'pts'})`
         : '';
     lines.push(
       `👑 ${label}: ${recap.champion.managers.join(' & ')} — ${recap.champion.totalPoints} pts${marginText}`
     );
   }
   if (recap.woodenSpoon) {
+    const bottomLabel = recap.isComplete ? 'Season Wooden Spoon' : 'Currently Bottom';
     lines.push(
-      `🥄 Season Wooden Spoon: ${recap.woodenSpoon.managers.join(' & ')} (${recap.woodenSpoon.totalPoints} pts)`
+      `🥄 ${bottomLabel}: ${recap.woodenSpoon.managers.join(' & ')} (${recap.woodenSpoon.totalPoints} pts)`
     );
   }
   if (recap.leagueAvgGw !== null) {
     lines.push(`📊 League Avg: ${recap.leagueAvgGw.toFixed(1)} pts / GW`);
   }
 
-  // Final Table
+  // Standings Table
   if (recap.standings.length > 0) {
     lines.push('');
     lines.push(`📋 ${recap.isComplete ? 'Final Standings' : 'Current Standings'}:`);
@@ -833,8 +835,9 @@ export function buildSeasonRecapText(
 
   // Cup Winners
   if (recap.cupWinners.length > 0) {
+    const allCupsDecided = recap.cupWinners.every((c) => c.decided);
     lines.push('');
-    lines.push('🏅 Cup Winners:');
+    lines.push(recap.isComplete || allCupsDecided ? '🏅 Cup Winners:' : '🏅 Cup Winners (So Far):');
     recap.cupWinners.forEach((c) => {
       const icon =
         c.competition === 'Champions League'
@@ -849,7 +852,11 @@ export function buildSeasonRecapText(
   // Manager of the Month Tally
   if (recap.motmRows.length > 0) {
     lines.push('');
-    lines.push('🥇 Manager of the Month Wins:');
+    lines.push(
+      recap.isComplete
+        ? '🥇 Manager of the Month Wins:'
+        : '🥇 Manager of the Month Wins (So Far):'
+    );
     recap.motmRows.forEach((row) => {
       const monthsPart = row.monthsWon.length > 0 ? ` (${row.monthsWon.join(', ')})` : '';
       lines.push(`• ${row.name}: ${row.golds}${monthsPart}`);
@@ -900,7 +907,7 @@ export function buildSeasonRecapText(
   }
   if (recordLines.length > 0) {
     lines.push('');
-    lines.push('📈 Season Highs & Lows:');
+    lines.push(recap.isComplete ? '📈 Season Highs & Lows:' : '📈 Season Highs & Lows (So Far):');
     lines.push(...recordLines);
   }
 
@@ -908,16 +915,21 @@ export function buildSeasonRecapText(
   const draftLines: string[] = [];
   if (recap.seasonTopPlayers.length > 0) {
     const parts = recap.seasonTopPlayers.map(
-      (p) => `${p.managerName} (${p.playerName} ${p.points}pts in ${p.starts} starts)`
+      (p) =>
+        `${p.managerName} (${p.playerName} ${p.points}pts in ${p.starts} ${
+          p.starts === 1 ? 'start' : 'starts'
+        })`
     );
-    draftLines.push(`⭐ Player of the Season: ${parts.join(' & ')}`);
+    const playerLabel = recap.isComplete ? 'Player of the Season' : 'Top Player So Far';
+    draftLines.push(`⭐ ${playerLabel}: ${parts.join(' & ')}`);
   }
   if (recap.overallFplTopPlayer) {
     const ownerSuffix = recap.overallFplTopPlayer.ownerName
       ? `, owned by ${recap.overallFplTopPlayer.ownerName}`
       : '';
+    const fplTopLabel = recap.isComplete ? 'Overall FPL Top Scorer' : 'Current FPL Top Scorer';
     draftLines.push(
-      `🌟 Overall FPL Top Scorer: ${recap.overallFplTopPlayer.playerName} (${recap.overallFplTopPlayer.totalFplPts}pts${ownerSuffix})`
+      `🌟 ${fplTopLabel}: ${recap.overallFplTopPlayer.playerName} (${recap.overallFplTopPlayer.totalFplPts}pts${ownerSuffix})`
     );
   }
   if (recap.bestSingleGwPlayers.length > 0) {
@@ -952,7 +964,9 @@ export function buildSeasonRecapText(
   const extraLines: string[] = [];
   if (recap.mostWeeksAtTop) {
     extraLines.push(
-      `👑 Most Weeks at #1: ${recap.mostWeeksAtTop.managers.join(' & ')} (${recap.mostWeeksAtTop.weeks} GWs)`
+      `👑 Most Weeks at #1: ${recap.mostWeeksAtTop.managers.join(' & ')} (${recap.mostWeeksAtTop.weeks} ${
+        recap.mostWeeksAtTop.weeks === 1 ? 'GW' : 'GWs'
+      })`
     );
   }
   if (recap.mostConsistent) {
@@ -967,7 +981,9 @@ export function buildSeasonRecapText(
   }
   if (recap.bestAboveAvgStreak) {
     extraLines.push(
-      `🔥 Longest Above-Avg Streak: ${recap.bestAboveAvgStreak.managers.join(' & ')} (${recap.bestAboveAvgStreak.streak} GWs)`
+      `🔥 Longest Above-Avg Streak: ${recap.bestAboveAvgStreak.managers.join(' & ')} (${recap.bestAboveAvgStreak.streak} ${
+        recap.bestAboveAvgStreak.streak === 1 ? 'GW' : 'GWs'
+      })`
     );
   }
   if (recap.mostBenchPointsSeason) {
@@ -987,12 +1003,16 @@ export function buildSeasonRecapText(
   }
   if (recap.mostGoalsSquad) {
     extraLines.push(
-      `⚽ Golden Boot Squad: ${recap.mostGoalsSquad.managers.join(' & ')} (${recap.mostGoalsSquad.goals} goals)`
+      `⚽ Golden Boot Squad: ${recap.mostGoalsSquad.managers.join(' & ')} (${recap.mostGoalsSquad.goals} ${
+        recap.mostGoalsSquad.goals === 1 ? 'goal' : 'goals'
+      })`
     );
   }
   if (recap.mostCleanSheetsSquad) {
     extraLines.push(
-      `🧤 Golden Glove Squad: ${recap.mostCleanSheetsSquad.managers.join(' & ')} (${recap.mostCleanSheetsSquad.cleanSheets} clean sheets)`
+      `🧤 Golden Glove Squad: ${recap.mostCleanSheetsSquad.managers.join(' & ')} (${recap.mostCleanSheetsSquad.cleanSheets} ${
+        recap.mostCleanSheetsSquad.cleanSheets === 1 ? 'clean sheet' : 'clean sheets'
+      })`
     );
   }
   if (recap.dirtiestSquad) {
@@ -1003,13 +1023,14 @@ export function buildSeasonRecapText(
 
   if (extraLines.length > 0) {
     lines.push('');
-    lines.push('🏅 Season Awards:');
+    lines.push(recap.isComplete ? '🏅 Season Awards:' : '🏅 Season Leaders (So Far):');
     lines.push(...extraLines);
   }
 
   if (appUrl) {
+    const linkLabel = recap.isComplete ? 'View full season' : 'View latest standings';
     lines.push('');
-    lines.push(`🔗 View full season: ${appUrl}`);
+    lines.push(`🔗 ${linkLabel}: ${appUrl}`);
   }
 
   return lines.join('\n');
@@ -1025,5 +1046,6 @@ export function buildSeasonRecapHtml(
     .map((line) => (line ? escapeHtml(line) : ''))
     .join('<br />');
   const safeHref = escapeHtml(appUrl);
-  return `<div>${htmlBody}<br /><br />🔗 <a href="${safeHref}">View full season</a></div>`;
+  const linkLabel = recap.isComplete ? 'View full season' : 'View latest standings';
+  return `<div>${htmlBody}<br /><br />🔗 <a href="${safeHref}">${linkLabel}</a></div>`;
 }

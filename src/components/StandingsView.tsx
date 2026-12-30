@@ -268,14 +268,14 @@ export function StandingsView({
           <div className="mt-2 flex items-center flex-wrap gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             <span>{season.config.managers.length} managers</span>
             <span aria-hidden="true">·</span>
-            {isLive ? (
+            {!isSeasonComplete ? (
               <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                 Live after GW {season.playedGws} of {season.totalGws}
               </span>
             ) : season.config.type === 'monthly' ? (
               <span>Monthly totals · Completed</span>
             ) : (
-              <span>38 gameweeks · Completed</span>
+              <span>{season.totalGws} gameweeks · Completed</span>
             )}
             {formattedUpdate && (
               <>
@@ -403,10 +403,10 @@ export function StandingsView({
           hasSixCards ? 'md:grid-cols-3' : 'lg:grid-cols-4'
         }`}
       >
-        {/* 1. League Leader / Season Champion */}
+        {/* 1. Current Leader / Winner */}
         <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-xl p-3 flex flex-col justify-between shadow-xs dark:shadow-none">
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-            {isLive ? 'League Leader' : 'Season Champion'}
+            {isSeasonComplete ? 'Winner' : 'Current Leader'}
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
             <span className="font-display text-xl font-bold text-slate-900 dark:text-white truncate">
