@@ -11,6 +11,7 @@ import type { SyncedFplDraftData } from '../types/draftAnalytics';
 import type { ComputedSeason } from './calculations';
 import {
   ChampionsLeagueRecord,
+  ComputedChampionsLeague,
   buildChampionsLeagueCupCompetition,
   computeChampionsLeague,
 } from './championsLeague';
@@ -386,7 +387,59 @@ export function computeBracketTies(bracket: CupBracketRecord): ComputedTieState[
 }
 
 /**
+ * Automatically fills blank (-1) cup score slots from the season's synced gameweeks,
+ * progressing round-by-round (QF -> SF -> Final) while preserving any manually entered scores.
+ */
+export function autoSyncBracketWithSeason(
+  bracket: CupBracketRecord,
+  season?: ComputedSeason
+): { record: CupBracketRecord; autoFilledCount: number } {
+  if (!season) return { record: bracket, autoFilledCount: 0 };
+  const hasAnyTeam = bracket.qfTeams.some((t) => normalizeTeamName(t).length > 0);
+  if (!hasAnyTeam) return { record: bracket, autoFilledCount: 0 };
+
+  const meta = CUP_ROUND_META[bracket.cupKey];
+  const nextScores = [...bracket.scores];
+  let autoFilledCount = 0;
+
+  for (let roundIdx = 0 as 0 | 1 | 2; roundIdx <= 2; roundIdx = (roundIdx + 1) as 0 | 1 | 2) {
+    const tiesNow = computeBracketTies({ ...bracket, scores: nextScores });
+    const roundTies = tiesNow.filter((t) => t.roundIndex === roundIdx);
+    const roundGws = meta.defaultRoundGws[roundIdx];
+
+    for (const tie of roundTies) {
+      if (tie.isByeTie) continue;
+      const sides: { sideIdx: 0 | 1; team: string }[] = [
+        { sideIdx: 0, team: tie.sideATeam },
+        { sideIdx: 1, team: tie.sideBTeam },
+      ];
+
+      for (const { sideIdx, team } of sides) {
+        if (!team || isByeTeam(team)) continue;
+        for (let leg = 0; leg < bracket.legsPerRound; leg++) {
+          const slot = getScoreSlotIndex(tie.tieIndex, sideIdx, leg as 0 | 1);
+          if (nextScores[slot] >= 0) continue; // Keep manual overrides untouched
+          const gw = roundGws[leg];
+          const syncedScore = lookupTeamGwScore(season, team, gw);
+          if (syncedScore !== null) {
+            nextScores[slot] = Math.min(300, syncedScore);
+            autoFilledCount += 1;
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    record: autoFilledCount > 0 ? { ...bracket, scores: nextScores } : bracket,
+    autoFilledCount,
+  };
+}
+
+/**
  * Converts a CupBracketRecord into the CupCompetition display model used by CupView & StandingsView.
+ * Automatically syncs blank score slots from played season gameweeks so FA Cup & League Cup
+ * update live without manual score entry once QF teams are set in the bracket.
  */
 export function buildCupCompetitionFromBracket(
   bracket: CupBracketRecord,
@@ -402,7 +455,8 @@ export function buildCupCompetitionFromBracket(
     };
   }
 
-  const ties = computeBracketTies(bracket);
+  const { record: syncedBracket } = autoSyncBracketWithSeason(bracket, season);
+  const ties = computeBracketTies(syncedBracket);
 
   const resolveDisplayMgr = (team: string): string => {
     const clean = normalizeTeamName(team);
@@ -568,4 +622,156 @@ export function lookupTeamGwScore(
 
   const val = gwRow.scores[matchedMgr.colIndex]?.value;
   return typeof val === 'number' && Number.isInteger(val) && val >= 0 ? val : null;
+}
+
+function parseRoundGwsLabel(gwsLabel: string): number[] {
+  const matches = gwsLabel.match(/\d+/g);
+  if (!matches) return [];
+  return matches.map((m) => Number(m)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 38);
+}
+
+/**
+ * Builds concise WhatsApp/chat-ready recap lines for EVERY cup competition
+ * (League Cup, FA Cup, and Champions League) that has matches taking place in `gw`.
+ */
+export function buildGwCupRecapLines(
+  gw: number,
+  seasonCups?: Record<string, CupCompetition>,
+  computedCl?: ComputedChampionsLeague | null
+): string[] {
+  const lines: string[] = [];
+
+  // 1. Knockout cups (League Cup & FA Cup)
+  if (seasonCups) {
+    for (const [cupName, comp] of Object.entries(seasonCups)) {
+      if (cupName === 'Champions League') continue;
+      const rounds = comp.rounds ?? [];
+      for (const round of rounds) {
+        const roundGws = parseRoundGwsLabel(round.gws);
+        const legIdx = roundGws.indexOf(gw);
+        if (legIdx === -1) continue;
+
+        const isTwoLegged = roundGws.length > 1;
+        const tieLines: string[] = [];
+
+        for (const tie of round.ties) {
+          if (tie.a.placeholder || tie.b.placeholder || !tie.a.team || !tie.b.team) continue;
+          const legA = tie.a.legs?.[legIdx] ?? null;
+          const legB = tie.b.legs?.[legIdx] ?? null;
+          if (legA === null || legB === null) continue;
+
+          if (isTwoLegged && legIdx === 1) {
+            const aggA = (tie.a.legs ?? []).reduce<number>((s, v) => s + (v ?? 0), 0);
+            const aggB = (tie.b.legs ?? []).reduce<number>((s, v) => s + (v ?? 0), 0);
+            const winnerTeam =
+              tie.winnerSide === 'a'
+                ? tie.a.team
+                : tie.winnerSide === 'b'
+                ? tie.b.team
+                : aggA > aggB
+                ? tie.a.team
+                : aggB > aggA
+                ? tie.b.team
+                : null;
+            const suffix = winnerTeam
+              ? round.name === 'Final'
+                ? ` (Agg ${aggA}–${aggB} · ${winnerTeam} wins!)`
+                : ` (Agg ${aggA}–${aggB} · ${winnerTeam} advances)`
+              : ` (Agg ${aggA}–${aggB} · Level)`;
+            tieLines.push(`• ${tie.a.team} ${legA}–${legB} ${tie.b.team}${suffix}`);
+          } else if (!isTwoLegged) {
+            const winnerTeam =
+              tie.winnerSide === 'a'
+                ? tie.a.team
+                : tie.winnerSide === 'b'
+                ? tie.b.team
+                : legA > legB
+                ? tie.a.team
+                : legB > legA
+                ? tie.b.team
+                : null;
+            const suffix = winnerTeam
+              ? round.name === 'Final'
+                ? ` (${winnerTeam} wins!)`
+                : ` (${winnerTeam} advances)`
+              : ' (Tied)';
+            tieLines.push(`• ${tie.a.team} ${legA}–${legB} ${tie.b.team}${suffix}`);
+          } else {
+            tieLines.push(`• ${tie.a.team} ${legA}–${legB} ${tie.b.team}`);
+          }
+        }
+
+        if (tieLines.length > 0) {
+          const legSuffix = isTwoLegged ? ` Leg ${legIdx + 1}` : '';
+          lines.push(`🏟️ ${cupName} — ${round.name}${legSuffix}:`);
+          lines.push(...tieLines);
+        }
+      }
+    }
+  }
+
+  // 2. Champions League (League Phase + 2-Legged SFs + 1-Leg Final)
+  if (computedCl) {
+    const { record, rounds, standings, sf1, sf2, finalTie } = computedCl;
+
+    // Group stage round in this GW?
+    const clGroupRound = rounds.find((r) => r.gw === gw && r.played);
+    if (clGroupRound) {
+      lines.push(`⭐ Champions League — League Phase Rd ${clGroupRound.roundNumber}:`);
+      for (const m of clGroupRound.matches) {
+        if (m.scoreA === null || m.scoreB === null) continue;
+        const drawTag = m.winner === 'draw' ? ' (Draw)' : '';
+        lines.push(`• ${m.teamA} ${m.scoreA}–${m.scoreB} ${m.teamB}${drawTag}`);
+      }
+      const top4 = standings
+        .slice(0, 4)
+        .map((s) => `${s.rank}. ${s.team} (${s.tablePoints}pts)`)
+        .join(', ');
+      if (top4) {
+        lines.push(`  Top 4: ${top4}`);
+      }
+    }
+
+    // Semi-finals leg 1 or 2?
+    const sfLegIdx = record.sfGws.indexOf(gw);
+    if (sfLegIdx !== -1) {
+      const sfLines: string[] = [];
+      for (const sf of [sf1, sf2]) {
+        if (!sf.confirmed || !sf.sideA.team || !sf.sideB.team) continue;
+        const lA = sf.sideA.legs[sfLegIdx];
+        const lB = sf.sideB.legs[sfLegIdx];
+        if (lA === null || lB === null) continue;
+        if (sfLegIdx === 1 && sf.sideA.total !== null && sf.sideB.total !== null) {
+          const adv = sf.winnerTeam ? ` · ${sf.winnerTeam} advances` : '';
+          sfLines.push(
+            `• ${sf.sideA.team} ${lA}–${lB} ${sf.sideB.team} (Agg ${sf.sideA.total}–${sf.sideB.total}${adv})`
+          );
+        } else {
+          sfLines.push(`• ${sf.sideA.team} ${lA}–${lB} ${sf.sideB.team}`);
+        }
+      }
+      if (sfLines.length > 0) {
+        lines.push(`⭐ Champions League — Semi-finals Leg ${sfLegIdx + 1}:`);
+        lines.push(...sfLines);
+      }
+    }
+
+    // Final (1 leg)?
+    if (
+      record.finalGw === gw &&
+      finalTie.confirmed &&
+      finalTie.sideA.team &&
+      finalTie.sideB.team &&
+      finalTie.sideA.legs[0] !== null &&
+      finalTie.sideB.legs[0] !== null
+    ) {
+      lines.push(`⭐ Champions League — Final:`);
+      const champSuffix = finalTie.winnerTeam ? ` (${finalTie.winnerTeam} wins!)` : '';
+      lines.push(
+        `• ${finalTie.sideA.team} ${finalTie.sideA.legs[0]}–${finalTie.sideB.legs[0]} ${finalTie.sideB.team}${champSuffix}`
+      );
+    }
+  }
+
+  return lines;
 }

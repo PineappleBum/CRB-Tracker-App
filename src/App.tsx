@@ -912,6 +912,8 @@ export default function App() {
       {activeTab === 'gameweeks' && (
         <GameweeksView
           season={season}
+          seasonCups={resolvedSeasonCups}
+          championsLeagueRecord={cloudChampionsLeaguesBySeason[effectiveSeasonId] ?? null}
           pinnedManager={pinnedManager}
           isAdmin={isAdmin}
           lastScoreUpdatedAt={activeLastScoreUpdatedAt}

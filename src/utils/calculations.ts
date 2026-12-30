@@ -1377,7 +1377,8 @@ export function buildGwRecapText(
   season: ComputedSeason,
   gw: number,
   appUrl: string = CRB_TRACKER_APP_URL,
-  gwBenchPoints?: (number | null)[] | null
+  gwBenchPoints?: (number | null)[] | null,
+  cupLines?: string[] | null
 ): string {
   const gwRow = season.gameweeks.find((g) => g.gw === gw && g.played);
   if (!gwRow) {
@@ -1474,6 +1475,11 @@ export function buildGwRecapText(
     lines.push(`${i + 1}. ${s.name} — ${s.pts} pts${gap}`);
   });
 
+  if (Array.isArray(cupLines) && cupLines.length > 0) {
+    lines.push('');
+    lines.push(...cupLines);
+  }
+
   if (appUrl) {
     lines.push('');
     lines.push(`🔗 View latest data: ${appUrl}`);
@@ -1486,9 +1492,10 @@ export function buildGwRecapHtml(
   season: ComputedSeason,
   gw: number,
   appUrl: string = CRB_TRACKER_APP_URL,
-  gwBenchPoints?: (number | null)[] | null
+  gwBenchPoints?: (number | null)[] | null,
+  cupLines?: string[] | null
 ): string {
-  const plain = buildGwRecapText(season, gw, '', gwBenchPoints);
+  const plain = buildGwRecapText(season, gw, '', gwBenchPoints, cupLines);
   const htmlBody = plain
     .split('\n')
     .map((line) => (line ? escapeHtml(line) : ''))

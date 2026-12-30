@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import { SeasonId } from '../data/seasonsData';
 import { ComputedSeason } from '../utils/calculations';
 import type { ThemeMode } from '../App';
+import { OfflineIndicator, PWAInstallButton } from './PWAInstallButton';
 
 export type MainTab = 'standings' | 'gameweeks' | 'cups' | 'predictions' | 'records';
 
@@ -96,8 +97,9 @@ export function NavigationShell({
             })}
           </nav>
 
-          {/* Zone 3: Theme toggle + Season selector */}
+          {/* Zone 3: Install App + Theme toggle + Season selector */}
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={onToggleTheme}
@@ -132,6 +134,7 @@ export function NavigationShell({
           </button>
 
           <div className="flex items-center gap-1 shrink-0">
+            <PWAInstallButton compact />
             <button
               type="button"
               onClick={onToggleTheme}
@@ -270,6 +273,7 @@ export function NavigationShell({
           })}
         </div>
       </nav>
+      <OfflineIndicator />
     </div>
   );
 }

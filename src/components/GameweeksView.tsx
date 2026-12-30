@@ -12,6 +12,7 @@ import {
   Pin,
   Plus,
 } from 'lucide-react';
+import { CupCompetition } from '../data/seasonsData';
 import { PlayerPosition, SyncedFplDraftData } from '../types/draftAnalytics';
 import {
   ComputedSeason,
@@ -20,6 +21,8 @@ import {
   buildGwRecapText,
   formatScoreUpdateTime,
 } from '../utils/calculations';
+import { ChampionsLeagueRecord, computeChampionsLeague } from '../utils/championsLeague';
+import { buildGwCupRecapLines } from '../utils/cupBrackets';
 import { MedalIcon, MotmCounts } from './MedalIcons';
 
 type SubMode = 'gw' | 'months' | 'matrix';
@@ -33,6 +36,8 @@ const POS_BADGE: Record<PlayerPosition, string> = {
 
 interface GameweeksViewProps {
   season: ComputedSeason;
+  seasonCups?: Record<string, CupCompetition>;
+  championsLeagueRecord?: ChampionsLeagueRecord | null;
   pinnedManager: string | null;
   isAdmin: boolean;
   lastScoreUpdatedAt?: number | null;
@@ -52,6 +57,8 @@ function formatDiff(val: number | null): { text: string; className: string } {
 
 export function GameweeksView({
   season,
+  seasonCups,
+  championsLeagueRecord = null,
   pinnedManager,
   isAdmin,
   lastScoreUpdatedAt = null,
@@ -98,8 +105,12 @@ export function GameweeksView({
     const gwBench = draftData?.gwBreakdowns[gw]?.map((b) =>
       typeof b?.benchPoints === 'number' ? b.benchPoints : null
     );
-    const plainText = buildGwRecapText(season, gw, undefined, gwBench);
-    const htmlText = buildGwRecapHtml(season, gw, undefined, gwBench);
+    const computedCl = championsLeagueRecord
+      ? computeChampionsLeague(championsLeagueRecord, season, draftData)
+      : null;
+    const cupLines = buildGwCupRecapLines(gw, seasonCups, computedCl);
+    const plainText = buildGwRecapText(season, gw, undefined, gwBench, cupLines);
+    const htmlText = buildGwRecapHtml(season, gw, undefined, gwBench, cupLines);
     let copied = false;
 
     if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {

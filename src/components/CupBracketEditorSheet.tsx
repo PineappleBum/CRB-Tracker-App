@@ -17,6 +17,7 @@ import {
   CUP_ROUND_META,
   CupBracketRecord,
   EditableCupKey,
+  autoSyncBracketWithSeason,
   computeBracketTies,
   getBaselineCupBracket,
   getScoreSlotIndex,
@@ -224,6 +225,20 @@ export function CupBracketEditorSheet({
     setSavedMsg(null);
   };
 
+  const handleAutoSyncAllRounds = () => {
+    const { record: synced, autoFilledCount } = autoSyncBracketWithSeason(draft, season);
+    if (autoFilledCount === 0) {
+      setPullStatus('All played round scores are already up to date (or those GWs have not been played yet).');
+      return;
+    }
+    setDraft(synced);
+    setPullStatus(
+      `Synced ${autoFilledCount} score${autoFilledCount === 1 ? '' : 's'} across all played ${compName} rounds.`
+    );
+    setErrorMsg(null);
+    setSavedMsg(null);
+  };
+
   const handleSave = async () => {
     setErrorMsg(null);
     setSavedMsg(null);
@@ -376,8 +391,8 @@ export function CupBracketEditorSheet({
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {isTwoLegged
-                ? '2 gameweeks per round · Totals & next-round winners auto-update'
-                : '1 gameweek per round · Next-round winners auto-update'}
+                ? '2 gameweeks per round · Blank scores auto-sync live from weekly GW scores'
+                : '1 gameweek per round · Blank scores auto-sync live from weekly GW scores'}
             </p>
           </div>
           <button
@@ -459,14 +474,23 @@ export function CupBracketEditorSheet({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handlePullFromGw}
-              className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-[#152036] border border-emerald-500/50 dark:border-emerald-500/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Pull GW Scores</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleAutoSyncAllRounds}
+                className="min-h-[34px] px-2.5 rounded-lg bg-emerald-500/12 border border-emerald-500/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 hover:bg-emerald-500/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Sync All Rounds</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePullFromGw}
+                className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:border-emerald-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <span>Pull Round</span>
+              </button>
+            </div>
           </div>
 
           {pullStatus && (
