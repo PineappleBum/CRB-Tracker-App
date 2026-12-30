@@ -3,6 +3,8 @@ export type PlayerPosition = 'GKP' | 'DEF' | 'MID' | 'FWD';
 export interface DraftPlayerInfo {
   /** Short web_name, e.g. "Haaland" */
   n: string;
+  /** Full name, e.g. "Erling Haaland" */
+  fn?: string;
   /** 3-letter PL club code, e.g. "MCI" */
   t: string;
   /** Position */

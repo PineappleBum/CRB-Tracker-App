@@ -16,6 +16,7 @@ import { CupCompetition } from '../data/seasonsData';
 import { PlayerPosition, SyncedFplDraftData } from '../types/draftAnalytics';
 import {
   ComputedSeason,
+  GwTopPlayerEntry,
   ManagerSeasonStats,
   buildGwRecapHtml,
   buildGwRecapText,
@@ -102,15 +103,41 @@ export function GameweeksView({
   }, [selectedGw]);
 
   const handleCopyRecap = async (gw: number) => {
-    const gwBench = draftData?.gwBreakdowns[gw]?.map((b) =>
+    const gwLineups = draftData?.gwBreakdowns[gw];
+    const gwBench = gwLineups?.map((b) =>
       typeof b?.benchPoints === 'number' ? b.benchPoints : null
     );
+    const playersMap = draftData?.players ?? {};
+    let gwTopPlayers: GwTopPlayerEntry[] | null = null;
+    if (Array.isArray(gwLineups)) {
+      let maxPlayerPts = 0;
+      const candidates: GwTopPlayerEntry[] = [];
+      gwLineups.forEach((lineup, colIndex) => {
+        if (!lineup || !Array.isArray(lineup.xi)) return;
+        const managerName = season.managers[colIndex]?.name;
+        if (!managerName) return;
+        for (const [elId, pts] of lineup.xi) {
+          if (typeof pts !== 'number' || pts <= 0 || pts < maxPlayerPts) continue;
+          const pInfo = playersMap[String(elId)];
+          if (!pInfo) continue;
+          const playerName = pInfo.fn || pInfo.n;
+          if (pts > maxPlayerPts) {
+            maxPlayerPts = pts;
+            candidates.length = 0;
+          }
+          candidates.push({ managerName, playerName, points: pts });
+        }
+      });
+      if (candidates.length > 0) {
+        gwTopPlayers = candidates;
+      }
+    }
     const computedCl = championsLeagueRecord
       ? computeChampionsLeague(championsLeagueRecord, season, draftData)
       : null;
     const cupLines = buildGwCupRecapLines(gw, seasonCups, computedCl);
-    const plainText = buildGwRecapText(season, gw, undefined, gwBench, cupLines);
-    const htmlText = buildGwRecapHtml(season, gw, undefined, gwBench, cupLines);
+    const plainText = buildGwRecapText(season, gw, undefined, gwBench, cupLines, gwTopPlayers);
+    const htmlText = buildGwRecapHtml(season, gw, undefined, gwBench, cupLines, gwTopPlayers);
     let copied = false;
 
     if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {

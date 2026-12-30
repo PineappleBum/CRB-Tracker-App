@@ -106,8 +106,19 @@ async function main() {
 
   const allPlayersById = new Map();
   for (const el of bootstrap?.elements || []) {
+    const firstName = String(el.first_name || '').trim();
+    const secondName = String(el.second_name || '').trim();
+    const webName = String(el.web_name || `Player ${el.id}`).trim();
+    const combinedFullName = `${firstName} ${secondName}`.trim();
+    const webAlreadyFull =
+      firstName.length > 0 &&
+      webName.includes(' ') &&
+      webName.toLowerCase().startsWith(firstName.toLowerCase());
+    const fullName = webAlreadyFull ? webName : combinedFullName;
+
     allPlayersById.set(Number(el.id), {
-      n: String(el.web_name || `Player ${el.id}`),
+      n: webName,
+      ...(fullName && fullName !== webName ? { fn: fullName } : {}),
       t: teamShortById.get(Number(el.team)) || 'PL',
       p: POS_BY_TYPE[Number(el.element_type)] || 'MID',
       pts: typeof el.total_points === 'number' ? Math.round(el.total_points) : 0,

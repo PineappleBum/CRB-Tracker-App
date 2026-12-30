@@ -1382,12 +1382,19 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export interface GwTopPlayerEntry {
+  managerName: string;
+  playerName: string;
+  points: number;
+}
+
 export function buildGwRecapText(
   season: ComputedSeason,
   gw: number,
   appUrl: string = CRB_TRACKER_APP_URL,
   gwBenchPoints?: (number | null)[] | null,
-  cupLines?: string[] | null
+  cupLines?: string[] | null,
+  gwTopPlayers?: GwTopPlayerEntry[] | null
 ): string {
   const gwRow = season.gameweeks.find((g) => g.gw === gw && g.played);
   if (!gwRow) {
@@ -1402,6 +1409,31 @@ export function buildGwRecapText(
 
   const winners = rankedGw.filter((s) => s.value === gwRow.maxScore);
   const losers = rankedGw.filter((s) => s.value === gwRow.minScore);
+
+  // Highest scoring individual player across all Starting XIs for this GW
+  let topPlayerLine = '';
+  if (Array.isArray(gwTopPlayers) && gwTopPlayers.length > 0) {
+    const byManager = new Map<string, { players: string[]; points: number }>();
+    for (const entry of gwTopPlayers) {
+      const existing = byManager.get(entry.managerName);
+      if (existing) {
+        if (!existing.players.includes(entry.playerName)) {
+          existing.players.push(entry.playerName);
+        }
+      } else {
+        byManager.set(entry.managerName, {
+          players: [entry.playerName],
+          points: entry.points,
+        });
+      }
+    }
+    const parts = Array.from(byManager.entries()).map(
+      ([mgrName, { players, points }]) => `${mgrName} (${players.join(' & ')} ${points}pts)`
+    );
+    if (parts.length > 0) {
+      topPlayerLine = `⭐ Top Player: ${parts.join(' & ')}`;
+    }
+  }
 
   // Worst bench blunder for this GW (when live lineup data is available)
   let benchBlunderLine = '';
@@ -1463,6 +1495,10 @@ export function buildGwRecapText(
     `📊 League Avg: ${gwRow.avgScore !== null ? gwRow.avgScore.toFixed(1) : '—'} pts`,
   ];
 
+  if (topPlayerLine) {
+    lines.push(topPlayerLine);
+  }
+
   if (benchBlunderLine) {
     lines.push(benchBlunderLine);
   }
@@ -1502,9 +1538,10 @@ export function buildGwRecapHtml(
   gw: number,
   appUrl: string = CRB_TRACKER_APP_URL,
   gwBenchPoints?: (number | null)[] | null,
-  cupLines?: string[] | null
+  cupLines?: string[] | null,
+  gwTopPlayers?: GwTopPlayerEntry[] | null
 ): string {
-  const plain = buildGwRecapText(season, gw, '', gwBenchPoints, cupLines);
+  const plain = buildGwRecapText(season, gw, '', gwBenchPoints, cupLines, gwTopPlayers);
   const htmlBody = plain
     .split('\n')
     .map((line) => (line ? escapeHtml(line) : ''))
