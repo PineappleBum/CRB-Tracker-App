@@ -220,21 +220,43 @@ async function main() {
   // Track which player IDs we need to include in the compact output dictionary
   const referencedPlayerIds = new Set();
 
-  // Fetch live event player points for every synced GW
+  // Fetch live event player points & per-stat explain rows for every synced GW
   console.log(`Fetching player points for ${syncedGws.length} gameweeks...`);
   const livePointsByGw = new Map();
+  const liveExplainByGw = new Map();
   await runPool(syncedGws, 8, async (gw) => {
     const liveData = await fetchJson(`https://draft.premierleague.com/api/event/${gw}/live`);
     const ptsMap = new Map();
+    const explainMap = new Map();
     if (liveData?.elements && typeof liveData.elements === 'object') {
       for (const [elIdStr, elObj] of Object.entries(liveData.elements)) {
+        const elId = Number(elIdStr);
         const pts = elObj?.stats?.total_points;
         if (typeof pts === 'number') {
-          ptsMap.set(Number(elIdStr), Math.round(pts));
+          ptsMap.set(elId, Math.round(pts));
+        }
+        if (Array.isArray(elObj?.explain) && elObj.explain.length > 0) {
+          const statRows = [];
+          for (const fixtureEntry of elObj.explain) {
+            const rows = Array.isArray(fixtureEntry?.[0]) ? fixtureEntry[0] : [];
+            for (const r of rows) {
+              if (r && typeof r.stat === 'string' && typeof r.points === 'number') {
+                statRows.push({
+                  stat: r.stat,
+                  points: Math.round(r.points),
+                  value: typeof r.value === 'number' ? Math.round(r.value) : 0,
+                });
+              }
+            }
+          }
+          if (statRows.length > 0) {
+            explainMap.set(elId, statRows);
+          }
         }
       }
     }
     livePointsByGw.set(gw, ptsMap);
+    liveExplainByGw.set(gw, explainMap);
   });
 
   // Fetch every manager's 15-man picks for every synced GW
@@ -255,12 +277,17 @@ async function main() {
   const playerStatsByManager = MANAGER_COLUMNS.map(() => new Map());
   const benchTotalByManager = new Array(MANAGER_COLUMNS.length).fill(0);
   const worstBenchByManager = new Array(MANAGER_COLUMNS.length).fill(null);
+  const scoringByManager = MANAGER_COLUMNS.map(() => ({
+    points: {},
+    values: {},
+  }));
 
   await runPool(pickJobs, 12, async ({ gw, colIndex, entryId }) => {
     const data = await fetchJson(
       `https://draft.premierleague.com/api/entry/${entryId}/event/${gw}`
     );
     const ptsMap = livePointsByGw.get(gw) || new Map();
+    const explainMap = liveExplainByGw.get(gw) || new Map();
     const picks = Array.isArray(data?.picks)
       ? [...data.picks].sort((a, b) => Number(a.position) - Number(b.position))
       : [];
@@ -282,6 +309,15 @@ async function main() {
         prev.points += pts;
         prev.starts += 1;
         statsMap.set(elId, prev);
+
+        const statRows = explainMap.get(elId);
+        if (statRows) {
+          const mgrScoring = scoringByManager[colIndex];
+          for (const row of statRows) {
+            mgrScoring.points[row.stat] = (mgrScoring.points[row.stat] || 0) + row.points;
+            mgrScoring.values[row.stat] = (mgrScoring.values[row.stat] || 0) + row.value;
+          }
+        }
       } else {
         bench.push([elId, pts]);
         benchPoints += pts;
@@ -489,6 +525,7 @@ async function main() {
       txPointsIn: txPointsInByMgr[colIndex],
       txPointsOut: txPointsOutByMgr[colIndex],
       txNetDiff: txPointsInByMgr[colIndex] - txPointsOutByMgr[colIndex],
+      scoringBreakdown: scoringByManager[colIndex],
       mvp,
       squad,
     };

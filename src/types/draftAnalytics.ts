@@ -19,6 +19,26 @@ export interface ManagerSquadPlayer {
   origin: 'draft' | 'waiver';
 }
 
+export type ScoringStatKey =
+  | 'assists'
+  | 'bonus'
+  | 'clean_sheets'
+  | 'defensive_contribution'
+  | 'goals_conceded'
+  | 'goals_scored'
+  | 'minutes'
+  | 'own_goals'
+  | 'penalties_missed'
+  | 'penalties_saved'
+  | 'red_cards'
+  | 'saves'
+  | 'yellow_cards';
+
+export interface ScoringBreakdown {
+  points: Partial<Record<ScoringStatKey, number>>;
+  values: Partial<Record<ScoringStatKey, number>>;
+}
+
 export interface ManagerDraftInsight {
   colIndex: number;
   transactionsTotal: number;
@@ -33,6 +53,7 @@ export interface ManagerDraftInsight {
   txPointsIn: number;
   txPointsOut: number;
   txNetDiff: number;
+  scoringBreakdown?: ScoringBreakdown;
   mvp: { elementId: number; pointsForManager: number; starts: number } | null;
   squad: ManagerSquadPlayer[];
 }

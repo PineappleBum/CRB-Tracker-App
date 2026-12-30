@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { PlayerPosition, SyncedFplDraftData } from '../types/draftAnalytics';
 import { ComputedSeason, ManagerSeasonStats, ordinal } from '../utils/calculations';
+import { HowPointsScoredCard } from './HowPointsScoredCard';
 
 type DraftSubTab = 'overview' | 'board' | 'waivers';
 type PositionMode = 'total' | 'perPlayer';
@@ -491,6 +492,15 @@ export function DraftWaiversView({
               ))}
             </div>
           </section>
+
+          {/* How Points Scored (Radar & Bars head-to-head breakdown) */}
+          <HowPointsScoredCard
+            season={season}
+            draftData={draftData}
+            pinnedManager={pinnedManager}
+            managerColors={MANAGER_BAR_COLORS}
+            onSelectManager={onSelectManager}
+          />
 
           {/* Row 2: Bench Points Left Behind + Draft vs Waiver Split */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
