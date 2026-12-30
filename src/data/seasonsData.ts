@@ -307,7 +307,10 @@ export const CUP_SEASONS: Partial<Record<SeasonId, Record<string, CupCompetition
       "subtitle": "Runs from GW 19 to GW 21 (Straight knockout)"
     },
     "Champions League": {
-      "subtitle": "Runs from GW 23 to GW 33 (Group: Everyone plays everyone once, Knockout: Two-legged ties, Final: Single tie)"
+      "subtitle": "Runs from GW 23 to GW 33 (Group: Everyone plays everyone once · Top 4 CL & Bottom 4 Europa League Knockouts)"
+    },
+    "Europa League": {
+      "subtitle": "Bottom 4 from Champions League Phase (5th vs 8th, 6th vs 7th · 2-Legged SFs · 1-Leg Final)"
     }
   }
 };

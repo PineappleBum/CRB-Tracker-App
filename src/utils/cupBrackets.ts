@@ -13,6 +13,7 @@ import {
   ChampionsLeagueRecord,
   ComputedChampionsLeague,
   buildChampionsLeagueCupCompetition,
+  buildEuropaLeagueCupCompetition,
   computeChampionsLeague,
 } from './championsLeague';
 
@@ -679,9 +680,18 @@ export function resolveSeasonCups(
         'League Cup': { subtitle: CUP_ROUND_META.league_cup.scheduleText },
         'FA Cup': { subtitle: CUP_ROUND_META.fa_cup.scheduleText },
         'Champions League': {
-          subtitle: '7-GW League Phase (GW 23–29) · 2-Legged SFs · 1-Leg Final',
+          subtitle: '7-GW League Phase (GW 23–29) · Top 4 CL & Bottom 4 EL Knockouts',
+        },
+        'Europa League': {
+          subtitle: 'Bottom 4 from Champions League Phase · 2-Legged SFs · 1-Leg Final',
         },
       };
+
+  if (supportsEditableCups && !baseCups['Europa League']) {
+    baseCups['Europa League'] = {
+      subtitle: 'Bottom 4 from Champions League Phase · 2-Legged SFs · 1-Leg Final',
+    };
+  }
 
   if (!supportsEditableCups) return baseCups;
 
@@ -696,6 +706,7 @@ export function resolveSeasonCups(
     const computedCl = computeChampionsLeague(cloudChampionsLeague, season, draftData);
     if (computedCl) {
       baseCups['Champions League'] = buildChampionsLeagueCupCompetition(computedCl);
+      baseCups['Europa League'] = buildEuropaLeagueCupCompetition(computedCl);
     }
   }
 
@@ -764,7 +775,7 @@ export function buildGwCupRecapLines(
   // 1. Knockout cups (League Cup & FA Cup)
   if (seasonCups) {
     for (const [cupName, comp] of Object.entries(seasonCups)) {
-      if (cupName === 'Champions League') continue;
+      if (cupName === 'Champions League' || cupName === 'Europa League') continue;
       const rounds = comp.rounds ?? [];
       for (const round of rounds) {
         const roundGws = parseRoundGwsLabel(round.gws);
@@ -830,9 +841,9 @@ export function buildGwCupRecapLines(
     }
   }
 
-  // 2. Champions League (League Phase + 2-Legged SFs + 1-Leg Final)
+  // 2. Champions League & Europa League (League Phase + 2-Legged SFs + 1-Leg Finals)
   if (computedCl) {
-    const { record, rounds, standings, sf1, sf2, finalTie } = computedCl;
+    const { record, rounds, standings, sf1, sf2, finalTie, elSf1, elSf2, elFinalTie } = computedCl;
 
     // Group stage round in this GW?
     const clGroupRound = rounds.find((r) => r.gw === gw && r.played);
@@ -848,35 +859,46 @@ export function buildGwCupRecapLines(
         .map((s) => `${s.rank}. ${s.team} (${s.tablePoints}pts)`)
         .join(', ');
       if (top4) {
-        lines.push(`  Top 4: ${top4}`);
+        lines.push(`  Top 4 (CL): ${top4}`);
       }
     }
 
-    // Semi-finals leg 1 or 2?
+    // Semi-finals leg 1 or 2? (CL Top 4 & EL Bottom 4)
     const sfLegIdx = record.sfGws.indexOf(gw);
     if (sfLegIdx !== -1) {
-      const sfLines: string[] = [];
-      for (const sf of [sf1, sf2]) {
-        if (!sf.confirmed || !sf.sideA.team || !sf.sideB.team) continue;
-        const lA = sf.sideA.legs[sfLegIdx];
-        const lB = sf.sideB.legs[sfLegIdx];
-        if (lA === null || lB === null) continue;
-        if (sfLegIdx === 1 && sf.sideA.total !== null && sf.sideB.total !== null) {
-          const adv = sf.winnerTeam ? ` · ${sf.winnerTeam} advances` : '';
-          sfLines.push(
-            `• ${sf.sideA.team} ${lA}–${lB} ${sf.sideB.team} (Agg ${sf.sideA.total}–${sf.sideB.total}${adv})`
-          );
-        } else {
-          sfLines.push(`• ${sf.sideA.team} ${lA}–${lB} ${sf.sideB.team}`);
+      const formatSfLines = (ties: [typeof sf1, typeof sf2]): string[] => {
+        const out: string[] = [];
+        for (const sf of ties) {
+          if (!sf.confirmed || !sf.sideA.team || !sf.sideB.team) continue;
+          const lA = sf.sideA.legs[sfLegIdx];
+          const lB = sf.sideB.legs[sfLegIdx];
+          if (lA === null || lB === null) continue;
+          if (sfLegIdx === 1 && sf.sideA.total !== null && sf.sideB.total !== null) {
+            const adv = sf.winnerTeam ? ` · ${sf.winnerTeam} advances` : '';
+            out.push(
+              `• ${sf.sideA.team} ${lA}–${lB} ${sf.sideB.team} (Agg ${sf.sideA.total}–${sf.sideB.total}${adv})`
+            );
+          } else {
+            out.push(`• ${sf.sideA.team} ${lA}–${lB} ${sf.sideB.team}`);
+          }
         }
-      }
-      if (sfLines.length > 0) {
+        return out;
+      };
+
+      const clSfLines = formatSfLines([sf1, sf2]);
+      if (clSfLines.length > 0) {
         lines.push(`⭐ Champions League — Semi-finals Leg ${sfLegIdx + 1}:`);
-        lines.push(...sfLines);
+        lines.push(...clSfLines);
+      }
+
+      const elSfLines = formatSfLines([elSf1, elSf2]);
+      if (elSfLines.length > 0) {
+        lines.push(`🟠 Europa League — Semi-finals Leg ${sfLegIdx + 1}:`);
+        lines.push(...elSfLines);
       }
     }
 
-    // Final (1 leg)?
+    // Finals (1 leg — Champions League & Europa League)?
     if (
       record.finalGw === gw &&
       finalTie.confirmed &&
@@ -889,6 +911,21 @@ export function buildGwCupRecapLines(
       const champSuffix = finalTie.winnerTeam ? ` (${finalTie.winnerTeam} wins!)` : '';
       lines.push(
         `• ${finalTie.sideA.team} ${finalTie.sideA.legs[0]}–${finalTie.sideB.legs[0]} ${finalTie.sideB.team}${champSuffix}`
+      );
+    }
+
+    if (
+      record.finalGw === gw &&
+      elFinalTie.confirmed &&
+      elFinalTie.sideA.team &&
+      elFinalTie.sideB.team &&
+      elFinalTie.sideA.legs[0] !== null &&
+      elFinalTie.sideB.legs[0] !== null
+    ) {
+      lines.push(`🟠 Europa League — Final:`);
+      const champSuffix = elFinalTie.winnerTeam ? ` (${elFinalTie.winnerTeam} wins!)` : '';
+      lines.push(
+        `• ${elFinalTie.sideA.team} ${elFinalTie.sideA.legs[0]}–${elFinalTie.sideB.legs[0]} ${elFinalTie.sideB.team}${champSuffix}`
       );
     }
   }

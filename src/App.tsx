@@ -516,6 +516,15 @@ export default function App() {
           const koTieBreakers = Array.isArray(data.koTieBreakers)
             ? data.koTieBreakers.map((n: unknown) => Number(n))
             : [0, 0, 0];
+          const elKoTieBreakersRaw = Array.isArray(data.elKoTieBreakers)
+            ? data.elKoTieBreakers.map((n: unknown) => Number(n))
+            : null;
+          const elKoTieBreakers: [number, number, number] =
+            elKoTieBreakersRaw &&
+            elKoTieBreakersRaw.length === 3 &&
+            elKoTieBreakersRaw.every((n) => Number.isInteger(n) && n >= 0 && n <= 2)
+              ? [elKoTieBreakersRaw[0], elKoTieBreakersRaw[1], elKoTieBreakersRaw[2]]
+              : [0, 0, 0];
 
           if (
             /^[0-9]{4}$/.test(seasonId) &&
@@ -543,6 +552,7 @@ export default function App() {
               teams,
               fixturesCsv: data.fixturesCsv,
               koTieBreakers: [koTieBreakers[0], koTieBreakers[1], koTieBreakers[2]],
+              elKoTieBreakers,
             };
           }
         });

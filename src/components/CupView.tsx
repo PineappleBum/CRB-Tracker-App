@@ -569,13 +569,18 @@ export function CupView({
   onJumpToSeason,
   onEditCup,
 }: CupViewProps) {
-  const compNames = seasonCups ? Object.keys(seasonCups) : [];
+  const compNames = useMemo(() => {
+    if (!seasonCups) return [];
+    const keys = Object.keys(seasonCups);
+    return keys.includes('Champions League')
+      ? keys.filter((k) => k !== 'Europa League')
+      : keys;
+  }, [seasonCups]);
   const [activeComp, setActiveComp] = useState<string>(compNames[0] ?? '');
 
   useEffect(() => {
-    const names = seasonCups ? Object.keys(seasonCups) : [];
-    setActiveComp((prev) => (prev && names.includes(prev) ? prev : names[0] ?? ''));
-  }, [season.id, seasonCups]);
+    setActiveComp((prev) => (prev && compNames.includes(prev) ? prev : compNames[0] ?? ''));
+  }, [season.id, compNames]);
 
   if (!seasonCups || compNames.length === 0) {
     return (
@@ -595,7 +600,8 @@ export function CupView({
             No Cup Brackets Recorded for {season.config.shortLabel}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
-            Cup tracking (League Cup, FA Cup, and Champions League) starts with the 26/27 season.
+            Cup tracking (League Cup, FA Cup, Champions League &amp; Europa League) starts with the
+            26/27 season.
           </p>
           <button
             type="button"
@@ -636,6 +642,10 @@ export function CupView({
         >
           {compNames.map((name) => {
             const active = name === activeName;
+            const displayLabel =
+              name === 'Champions League' && seasonCups?.['Europa League']
+                ? 'Champions & Europa'
+                : name;
             return (
               <button
                 key={name}
@@ -649,7 +659,7 @@ export function CupView({
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                {name}
+                {displayLabel}
               </button>
             );
           })}

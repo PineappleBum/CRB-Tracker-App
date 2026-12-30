@@ -12,6 +12,7 @@ export interface ChampionsLeagueRecord {
   teams: string[]; // length 8
   fixturesCsv: string; // 7 rounds x 4 pairs (exact 111 chars)
   koTieBreakers: [number, number, number]; // [sf1, sf2, final]: 0 = auto, 1 = A, 2 = B
+  elKoTieBreakers?: [number, number, number]; // [elSf1, elSf2, elFinal]: 0 = auto, 1 = A, 2 = B
 }
 
 export interface ClSchedule {
@@ -107,6 +108,11 @@ export interface ComputedChampionsLeague {
   finalTie: ClKnockoutTie;
   champion: { team: string; mgr: string } | null;
   runnerUp: { team: string; mgr: string } | null;
+  elSf1: ClKnockoutTie;
+  elSf2: ClKnockoutTie;
+  elFinalTie: ClKnockoutTie;
+  europaChampion: { team: string; mgr: string } | null;
+  europaRunnerUp: { team: string; mgr: string } | null;
 }
 
 function shuffleArray<T>(input: T[]): T[] {
@@ -418,7 +424,8 @@ export function computeChampionsLeague(
     sideATeamIdx: number | null,
     sideBTeamIdx: number | null,
     confirmed: boolean,
-    projected: boolean
+    projected: boolean,
+    tieBreakersList: [number, number, number]
   ): ClKnockoutTie => {
     const isTwoLegged = gws.length === 2;
     const teamA = sideATeamIdx !== null ? teams[sideATeamIdx] : null;
@@ -452,7 +459,7 @@ export function computeChampionsLeague(
       legsB.every((v) => v !== null);
 
     const isDraw = allLegsPlayed && totalA !== null && totalB !== null && totalA === totalB;
-    const manualTb = record.koTieBreakers[tieIndex] ?? 0;
+    const manualTb = tieBreakersList[tieIndex] ?? 0;
 
     let winnerSide: 'a' | 'b' | null = null;
     let note: string | undefined;
@@ -534,6 +541,10 @@ export function computeChampionsLeague(
   };
 
   const hasGroupActivity = groupRoundsPlayed > 0;
+  const clTbs = record.koTieBreakers;
+  const elTbs: [number, number, number] = record.elKoTieBreakers ?? [0, 0, 0];
+
+  // Champions League (Top 4: 1st vs 4th, 2nd vs 3rd)
   const seed1 = hasGroupActivity ? standings[0]?.teamIdx ?? null : null;
   const seed2 = hasGroupActivity ? standings[1]?.teamIdx ?? null : null;
   const seed3 = hasGroupActivity ? standings[2]?.teamIdx ?? null : null;
@@ -549,7 +560,8 @@ export function computeChampionsLeague(
     seed1,
     seed4,
     groupComplete,
-    hasGroupActivity && !groupComplete
+    hasGroupActivity && !groupComplete,
+    clTbs
   );
 
   const sf2 = evaluateKnockoutTie(
@@ -562,21 +574,23 @@ export function computeChampionsLeague(
     seed2,
     seed3,
     groupComplete,
-    hasGroupActivity && !groupComplete
+    hasGroupActivity && !groupComplete,
+    clTbs
   );
 
   const finalConfirmed = sf1.winnerTeamIdx !== null && sf2.winnerTeamIdx !== null;
   const finalTie = evaluateKnockoutTie(
     'final',
     2,
-    'Final',
+    'Champions League Final',
     [record.finalGw],
     'Winner of SF 1',
     'Winner of SF 2',
     sf1.winnerTeamIdx,
     sf2.winnerTeamIdx,
     finalConfirmed,
-    false
+    false,
+    clTbs
   );
 
   const champion =
@@ -592,6 +606,70 @@ export function computeChampionsLeague(
   const runnerUp =
     runnerUpIdx !== null ? { team: teams[runnerUpIdx], mgr: mgrs[runnerUpIdx] } : null;
 
+  // Europa League (Bottom 4: 5th vs 8th, 6th vs 7th)
+  const seed5 = hasGroupActivity ? standings[4]?.teamIdx ?? null : null;
+  const seed6 = hasGroupActivity ? standings[5]?.teamIdx ?? null : null;
+  const seed7 = hasGroupActivity ? standings[6]?.teamIdx ?? null : null;
+  const seed8 = hasGroupActivity ? standings[7]?.teamIdx ?? null : null;
+
+  const elSf1 = evaluateKnockoutTie(
+    'sf1',
+    0,
+    'Europa Semi-final 1',
+    record.sfGws,
+    '5th in League Phase',
+    '8th in League Phase',
+    seed5,
+    seed8,
+    groupComplete,
+    hasGroupActivity && !groupComplete,
+    elTbs
+  );
+
+  const elSf2 = evaluateKnockoutTie(
+    'sf2',
+    1,
+    'Europa Semi-final 2',
+    record.sfGws,
+    '6th in League Phase',
+    '7th in League Phase',
+    seed6,
+    seed7,
+    groupComplete,
+    hasGroupActivity && !groupComplete,
+    elTbs
+  );
+
+  const elFinalConfirmed = elSf1.winnerTeamIdx !== null && elSf2.winnerTeamIdx !== null;
+  const elFinalTie = evaluateKnockoutTie(
+    'final',
+    2,
+    'Europa League Final',
+    [record.finalGw],
+    'Winner of EL SF 1',
+    'Winner of EL SF 2',
+    elSf1.winnerTeamIdx,
+    elSf2.winnerTeamIdx,
+    elFinalConfirmed,
+    false,
+    elTbs
+  );
+
+  const europaChampion =
+    elFinalTie.winnerTeamIdx !== null
+      ? { team: teams[elFinalTie.winnerTeamIdx], mgr: mgrs[elFinalTie.winnerTeamIdx] }
+      : null;
+  const europaRunnerUpIdx =
+    elFinalTie.winnerSide === 'a'
+      ? elFinalTie.sideB.teamIdx
+      : elFinalTie.winnerSide === 'b'
+      ? elFinalTie.sideA.teamIdx
+      : null;
+  const europaRunnerUp =
+    europaRunnerUpIdx !== null
+      ? { team: teams[europaRunnerUpIdx], mgr: mgrs[europaRunnerUpIdx] }
+      : null;
+
   return {
     record,
     rounds,
@@ -603,17 +681,23 @@ export function computeChampionsLeague(
     finalTie,
     champion,
     runnerUp,
+    elSf1,
+    elSf2,
+    elFinalTie,
+    europaChampion,
+    europaRunnerUp,
   };
 }
 
-/**
- * Converts a ComputedChampionsLeague into a CupCompetition object so StandingsView
- * and RecordsView Trophy Cabinet automatically recognize the Champions League winner.
- */
-export function buildChampionsLeagueCupCompetition(
-  cl: ComputedChampionsLeague
+function buildKnockoutCupCompetition(
+  record: ChampionsLeagueRecord,
+  sf1: ClKnockoutTie,
+  sf2: ClKnockoutTie,
+  finalTie: ClKnockoutTie,
+  champion: { team: string; mgr: string } | null,
+  runnerUp: { team: string; mgr: string } | null,
+  tierPrefix: string
 ): CupCompetition {
-  const { record, sf1, sf2, finalTie, champion, runnerUp } = cl;
   const toCupTie = (t: ClKnockoutTie): CupTie => ({
     a: t.confirmed && t.sideA.team
       ? { team: t.sideA.team, mgr: t.sideA.mgr ?? undefined, legs: t.sideA.legs }
@@ -638,7 +722,7 @@ export function buildChampionsLeagueCupCompetition(
     },
   ];
 
-  const baseSchedule = `League Phase GW ${record.groupGws[0]}–${record.groupGws[6]} · SFs GW ${record.sfGws[0]}–${record.sfGws[1]} · Final GW ${record.finalGw}`;
+  const baseSchedule = `${tierPrefix} · League Phase GW ${record.groupGws[0]}–${record.groupGws[6]} · SFs GW ${record.sfGws[0]}–${record.sfGws[1]} · Final GW ${record.finalGw}`;
   const subtitle =
     champion && runnerUp
       ? `${baseSchedule} · Winner: ${champion.team} (${champion.mgr}) · Runner-up: ${runnerUp.team} (${runnerUp.mgr})`
@@ -648,4 +732,40 @@ export function buildChampionsLeagueCupCompetition(
     subtitle,
     rounds,
   };
+}
+
+/**
+ * Converts a ComputedChampionsLeague into a CupCompetition object so StandingsView
+ * and RecordsView Trophy Cabinet automatically recognize the Champions League winner.
+ */
+export function buildChampionsLeagueCupCompetition(
+  cl: ComputedChampionsLeague
+): CupCompetition {
+  return buildKnockoutCupCompetition(
+    cl.record,
+    cl.sf1,
+    cl.sf2,
+    cl.finalTie,
+    cl.champion,
+    cl.runnerUp,
+    'Top 4'
+  );
+}
+
+/**
+ * Converts the Bottom 4 Europa League knockouts of a ComputedChampionsLeague into a CupCompetition
+ * so StandingsView Cup Winners card and RecordsView Trophy Cabinet automatically track Europa League wins.
+ */
+export function buildEuropaLeagueCupCompetition(
+  cl: ComputedChampionsLeague
+): CupCompetition {
+  return buildKnockoutCupCompetition(
+    cl.record,
+    cl.elSf1,
+    cl.elSf2,
+    cl.elFinalTie,
+    cl.europaChampion,
+    cl.europaRunnerUp,
+    'Bottom 4'
+  );
 }

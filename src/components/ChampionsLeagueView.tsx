@@ -38,16 +38,19 @@ interface ChampionsLeagueViewProps {
 
 function KnockoutTieCard({
   tie,
+  accent = 'cl',
   isAdmin,
   busy,
   onSetTieBreaker,
 }: {
   tie: ClKnockoutTie;
+  accent?: 'cl' | 'el';
   isAdmin: boolean;
   busy: boolean;
   onSetTieBreaker: (tieIndex: 0 | 1 | 2, val: 0 | 1 | 2) => void;
 }) {
   const gwLabel = tie.isTwoLegged ? `GW ${tie.gws[0]} & ${tie.gws[1]}` : `GW ${tie.gws[0]}`;
+  const isEl = accent === 'el';
 
   const renderSide = (
     side: ClKnockoutTie['sideA'],
@@ -55,10 +58,20 @@ function KnockoutTieCard({
     isLoser: boolean
   ) => {
     const hasTeam = Boolean(side.team);
+    const winnerBg = isEl
+      ? 'bg-amber-50 dark:bg-amber-500/[0.08]'
+      : 'bg-emerald-50 dark:bg-emerald-500/[0.08]';
+    const winnerIconColor = isEl
+      ? 'text-amber-600 dark:text-amber-400'
+      : 'text-emerald-600 dark:text-emerald-400';
+    const winnerScoreColor = isEl
+      ? 'text-base text-amber-700 dark:text-amber-400'
+      : 'text-base text-emerald-700 dark:text-emerald-400';
+
     return (
       <div
         className={`px-4 py-3 flex items-center justify-between gap-3 ${
-          isWinner ? 'bg-emerald-50 dark:bg-emerald-500/[0.08]' : ''
+          isWinner ? winnerBg : ''
         }`}
       >
         <div className="min-w-0 flex-1">
@@ -81,7 +94,7 @@ function KnockoutTieCard({
                 )}
                 {isWinner && (
                   <Check
-                    className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    className={`w-4 h-4 ${winnerIconColor} shrink-0`}
                     aria-label="Winner"
                   />
                 )}
@@ -110,7 +123,7 @@ function KnockoutTieCard({
           <div
             className={`min-w-[36px] text-right font-bold ${
               isWinner
-                ? 'text-base text-emerald-700 dark:text-emerald-400'
+                ? winnerScoreColor
                 : isLoser
                 ? 'text-base text-slate-400 dark:text-slate-500'
                 : 'text-base text-slate-900 dark:text-white'
@@ -256,13 +269,14 @@ export function ChampionsLeagueView({
         teams,
         fixturesCsv,
         koTieBreakers: [0, 0, 0],
+        elKoTieBreakers: [0, 0, 0],
         visibility: 'public',
         updatedBy: auth.currentUser.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
       onNotice(
-        `Champions League started! 7-GW random fixtures drawn for GW ${previewSchedule.groupGws[0]}–${previewSchedule.groupGws[6]}.`
+        `Champions & Europa League started! 7-GW random fixtures drawn for GW ${previewSchedule.groupGws[0]}–${previewSchedule.groupGws[6]}.`
       );
     } catch (error) {
       setErrorMsg('Could not start Champions League. Please check your admin sign-in and try again.');
@@ -282,11 +296,12 @@ export function ChampionsLeagueView({
       await updateDoc(doc(db, 'championsLeagues', season.id), {
         fixturesCsv,
         koTieBreakers: [0, 0, 0],
+        elKoTieBreakers: [0, 0, 0],
         updatedBy: auth.currentUser.uid,
         updatedAt: serverTimestamp(),
       });
       setConfirmAction(null);
-      onNotice('Champions League group fixtures re-drawn randomly.');
+      onNotice('League phase fixtures re-drawn randomly.');
     } catch (error) {
       setErrorMsg('Could not re-draw fixtures. Please try again.');
       handleFirestoreError(error, OperationType.UPDATE, docPath);
@@ -304,7 +319,7 @@ export function ChampionsLeagueView({
       await deleteDoc(doc(db, 'championsLeagues', season.id));
       setConfirmAction(null);
       setFilterTeamIdx(null);
-      onNotice('Champions League reset. Ready to start again whenever you choose.');
+      onNotice('Champions & Europa League reset. Ready to start again whenever you choose.');
     } catch (error) {
       setErrorMsg('Could not reset Champions League. Please try again.');
       handleFirestoreError(error, OperationType.DELETE, docPath);
@@ -313,20 +328,40 @@ export function ChampionsLeagueView({
     }
   };
 
-  const handleSetTieBreaker = async (tieIndex: 0 | 1 | 2, val: 0 | 1 | 2) => {
+  const handleSetTieBreaker = async (
+    tier: 'cl' | 'el',
+    tieIndex: 0 | 1 | 2,
+    val: 0 | 1 | 2
+  ) => {
     if (!isAdmin || !canManage || !auth.currentUser || !cloudRecord) return;
     setBusy(true);
     setErrorMsg(null);
     const docPath = `championsLeagues/${season.id}`;
     try {
-      const nextTbs: [number, number, number] = [...cloudRecord.koTieBreakers];
-      nextTbs[tieIndex] = val;
-      await updateDoc(doc(db, 'championsLeagues', season.id), {
-        koTieBreakers: nextTbs,
-        updatedBy: auth.currentUser.uid,
-        updatedAt: serverTimestamp(),
-      });
-      onNotice('Knockout tie-breaker updated.');
+      if (tier === 'cl') {
+        const nextTbs: [number, number, number] = [...cloudRecord.koTieBreakers];
+        nextTbs[tieIndex] = val;
+        await updateDoc(doc(db, 'championsLeagues', season.id), {
+          koTieBreakers: nextTbs,
+          updatedBy: auth.currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const currentEl: [number, number, number] = cloudRecord.elKoTieBreakers
+          ? [...cloudRecord.elKoTieBreakers]
+          : [0, 0, 0];
+        currentEl[tieIndex] = val;
+        await updateDoc(doc(db, 'championsLeagues', season.id), {
+          elKoTieBreakers: currentEl,
+          updatedBy: auth.currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      onNotice(
+        tier === 'cl'
+          ? 'Champions League tie-breaker updated.'
+          : 'Europa League tie-breaker updated.'
+      );
     } catch (error) {
       setErrorMsg('Could not save tie-breaker.');
       handleFirestoreError(error, OperationType.UPDATE, docPath);
@@ -359,10 +394,10 @@ export function ChampionsLeagueView({
       <div className="space-y-5">
         <div className="space-y-1">
           <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white leading-none">
-            Champions League
+            Champions &amp; Europa League
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            7-Gameweek League Phase · 2-Legged Semi-finals (Top 4) · 1-Leg Final
+            7-Gameweek League Phase · Top 4 → Champions League · Bottom 4 → Europa League (2-Legged SFs · 1-Leg Finals)
           </p>
         </div>
 
@@ -392,24 +427,24 @@ export function ChampionsLeagueView({
               2 · Semi-finals (2 Legs)
             </div>
             <div className="text-sm font-bold text-slate-900 dark:text-white">
-              1st vs 4th · 2nd vs 3rd
+              CL: 1st–4th · EL: 5th–8th
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Top 4 from the mini-league advance automatically. Combined FPL points over two
-              gameweeks decide the finalists.
+              Top 4 play Champions League SFs (1st vs 4th, 2nd vs 3rd). Bottom 4 play Europa League
+              SFs (5th vs 8th, 6th vs 7th) over the same 2 GWs.
             </p>
           </div>
 
           <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 space-y-1">
             <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              3 · Final (1 Leg)
+              3 · Finals (1 Leg)
             </div>
             <div className="text-sm font-bold text-slate-900 dark:text-white">
-              Single-GW Shootout
+              Double Final Shootout
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Semi-final winners meet in a one-gameweek final. Scores update automatically from your
-              live weekly sync.
+              Both the Champions League Final and Europa League Final are decided in a single-GW
+              showdown from your live weekly sync.
             </p>
           </div>
         </div>
@@ -548,16 +583,36 @@ export function ChampionsLeagueView({
   // =========================================================================
   // ACTIVE TOURNAMENT VIEW (TABLE + FIXTURES + KNOCKOUTS)
   // =========================================================================
-  const { record, rounds, standings, groupRoundsPlayed, groupComplete, sf1, sf2, finalTie, champion, runnerUp } =
-    computed;
+  const {
+    record,
+    rounds,
+    standings,
+    groupRoundsPlayed,
+    groupComplete,
+    sf1,
+    sf2,
+    finalTie,
+    champion,
+    runnerUp,
+    elSf1,
+    elSf2,
+    elFinalTie,
+    europaChampion,
+    europaRunnerUp,
+  } = computed;
 
-  const statusText = champion
-    ? `Winner: ${champion.team}`
-    : groupComplete
-    ? 'Knockout Stage Live'
-    : groupRoundsPlayed > 0
-    ? `League Phase · ${groupRoundsPlayed}/7 Rounds Played`
-    : `Draw Complete · Starts GW ${record.groupGws[0]}`;
+  const statusText =
+    champion && europaChampion
+      ? `CL: ${champion.team} · EL: ${europaChampion.team}`
+      : champion
+      ? `CL Winner: ${champion.team}`
+      : europaChampion
+      ? `EL Winner: ${europaChampion.team}`
+      : groupComplete
+      ? 'Knockout Stage Live'
+      : groupRoundsPlayed > 0
+      ? `League Phase · ${groupRoundsPlayed}/7 Rounds Played`
+      : `Draw Complete · Starts GW ${record.groupGws[0]}`;
 
   const visibleRounds =
     filterTeamIdx !== null
@@ -577,7 +632,7 @@ export function ChampionsLeagueView({
         <div className="space-y-1">
           <div className="flex items-center flex-wrap gap-2">
             <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white leading-none">
-              Champions League
+              Champions &amp; Europa League
             </h2>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
               {statusText}
@@ -585,7 +640,7 @@ export function ChampionsLeagueView({
           </div>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             League Phase GW {record.groupGws[0]}–{record.groupGws[6]} · 2-Legged SFs GW{' '}
-            {record.sfGws[0]} &amp; {record.sfGws[1]} · 1-Leg Final GW {record.finalGw}
+            {record.sfGws[0]} &amp; {record.sfGws[1]} · 1-Leg Finals GW {record.finalGw}
           </p>
         </div>
 
@@ -651,28 +706,64 @@ export function ChampionsLeagueView({
         </div>
       )}
 
-      {/* Champion Celebration Banner */}
-      {champion && (
-        <div className="px-4 py-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-sky-500/15 border border-amber-500/40 flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-              <Crown className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-            </div>
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                Champions League Winner
+      {/* Champion Celebration Banners (Champions League & Europa League) */}
+      {(champion || europaChampion) && (
+        <div
+          className={`grid grid-cols-1 gap-3 ${
+            champion && europaChampion ? 'md:grid-cols-2' : ''
+          }`}
+        >
+          {champion && (
+            <div className="px-4 py-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-sky-500/10 to-amber-500/12 border border-emerald-500/40 flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                  <Crown className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Champions League Winner
+                  </div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+                    {champion.team}{' '}
+                    <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                      ({champion.mgr})
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
-                {champion.team}{' '}
-                <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                  ({champion.mgr})
-                </span>
-              </div>
+              {runnerUp && (
+                <div className="text-xs text-slate-600 dark:text-slate-300">
+                  Runner-up:{' '}
+                  <strong className="text-slate-900 dark:text-white">{runnerUp.team}</strong>
+                </div>
+              )}
             </div>
-          </div>
-          {runnerUp && (
-            <div className="text-xs text-slate-600 dark:text-slate-300">
-              Runner-up: <strong className="text-slate-900 dark:text-white">{runnerUp.team}</strong>
+          )}
+
+          {europaChampion && (
+            <div className="px-4 py-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/10 border border-amber-500/40 flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
+                  <Trophy className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Europa League Winner
+                  </div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+                    {europaChampion.team}{' '}
+                    <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                      ({europaChampion.mgr})
+                    </span>
+                  </div>
+                </div>
+              </div>
+              {europaRunnerUp && (
+                <div className="text-xs text-slate-600 dark:text-slate-300">
+                  Runner-up:{' '}
+                  <strong className="text-slate-900 dark:text-white">{europaRunnerUp.team}</strong>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -750,7 +841,7 @@ export function ChampionsLeagueView({
                         className={`inline-flex items-center justify-center w-5 h-5 rounded-md text-[11px] font-bold ${
                           row.qualified
                             ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'text-slate-400 dark:text-slate-500'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                         }`}
                       >
                         {row.rank}
@@ -819,10 +910,16 @@ export function ChampionsLeagueView({
         </div>
 
         <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-[#0E1627]/70 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500/35 border border-emerald-500/60" />
-            <span>Top 4 qualify for 2-legged Semi-finals (1st vs 4th · 2nd vs 3rd)</span>
-          </span>
+          <div className="flex items-center flex-wrap gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500/35 border border-emerald-500/60" />
+              <span>Top 4 → Champions League SFs (1st vs 4th · 2nd vs 3rd)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-amber-500/35 border border-amber-500/60" />
+              <span>5th–8th → Europa League SFs (5th vs 8th · 6th vs 7th)</span>
+            </span>
+          </div>
           <span className="inline-flex items-center gap-1">
             <RefreshCw className="w-3 h-3" />
             <span>Scores auto-populate from synced GWs</span>
@@ -830,8 +927,8 @@ export function ChampionsLeagueView({
         </div>
       </section>
 
-      {/* SECTION 2: KNOCKOUT STAGE (2-LEGGED SFs -> 1-LEG FINAL) */}
-      <section className="space-y-3">
+      {/* SECTION 2: KNOCKOUT STAGE (CHAMPIONS LEAGUE + EUROPA LEAGUE TOGETHER) */}
+      <section className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -839,39 +936,105 @@ export function ChampionsLeagueView({
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {groupComplete
-                ? 'Top 4 confirmed — Semi-finals over 2 legs, Final over 1 leg'
+                ? `Brackets confirmed — 2-legged Semi-finals (GW ${record.sfGws[0]} & ${record.sfGws[1]}), 1-leg Finals (GW ${record.finalGw})`
                 : groupRoundsPlayed > 0
                 ? 'Projected pairings based on current League Phase standings'
-                : `Top 4 after GW ${record.groupGws[6]} advance automatically`}
+                : `Top 4 enter Champions League and 5th–8th enter Europa League after GW ${record.groupGws[6]}`}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
-          {/* Semi-finals column */}
-          <div className="space-y-3">
-            <KnockoutTieCard
-              tie={sf1}
-              isAdmin={Boolean(isAdmin && canManage)}
-              busy={busy}
-              onSetTieBreaker={handleSetTieBreaker}
-            />
-            <KnockoutTieCard
-              tie={sf2}
-              isAdmin={Boolean(isAdmin && canManage)}
-              busy={busy}
-              onSetTieBreaker={handleSetTieBreaker}
-            />
+        {/* Champions League Bracket (Top 4) */}
+        <div className="bg-white/70 dark:bg-[#0F1728]/70 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-emerald-500/20">
+            <div className="flex items-center gap-2">
+              <Crown className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                Champions League
+              </h4>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                Top 4 · 1st vs 4th · 2nd vs 3rd
+              </span>
+            </div>
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+              SFs GW {record.sfGws[0]} &amp; {record.sfGws[1]} · Final GW {record.finalGw}
+            </span>
           </div>
 
-          {/* Final column */}
-          <div>
-            <KnockoutTieCard
-              tie={finalTie}
-              isAdmin={Boolean(isAdmin && canManage)}
-              busy={busy}
-              onSetTieBreaker={handleSetTieBreaker}
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+            <div className="space-y-3">
+              <KnockoutTieCard
+                tie={sf1}
+                accent="cl"
+                isAdmin={Boolean(isAdmin && canManage)}
+                busy={busy}
+                onSetTieBreaker={(tieIdx, val) => handleSetTieBreaker('cl', tieIdx, val)}
+              />
+              <KnockoutTieCard
+                tie={sf2}
+                accent="cl"
+                isAdmin={Boolean(isAdmin && canManage)}
+                busy={busy}
+                onSetTieBreaker={(tieIdx, val) => handleSetTieBreaker('cl', tieIdx, val)}
+              />
+            </div>
+
+            <div>
+              <KnockoutTieCard
+                tie={finalTie}
+                accent="cl"
+                isAdmin={Boolean(isAdmin && canManage)}
+                busy={busy}
+                onSetTieBreaker={(tieIdx, val) => handleSetTieBreaker('cl', tieIdx, val)}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Europa League Bracket (Bottom 4) */}
+        <div className="bg-white/70 dark:bg-[#0F1728]/70 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-amber-500/20">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                Europa League
+              </h4>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                Bottom 4 · 5th vs 8th · 6th vs 7th
+              </span>
+            </div>
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+              SFs GW {record.sfGws[0]} &amp; {record.sfGws[1]} · Final GW {record.finalGw}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+            <div className="space-y-3">
+              <KnockoutTieCard
+                tie={elSf1}
+                accent="el"
+                isAdmin={Boolean(isAdmin && canManage)}
+                busy={busy}
+                onSetTieBreaker={(tieIdx, val) => handleSetTieBreaker('el', tieIdx, val)}
+              />
+              <KnockoutTieCard
+                tie={elSf2}
+                accent="el"
+                isAdmin={Boolean(isAdmin && canManage)}
+                busy={busy}
+                onSetTieBreaker={(tieIdx, val) => handleSetTieBreaker('el', tieIdx, val)}
+              />
+            </div>
+
+            <div>
+              <KnockoutTieCard
+                tie={elFinalTie}
+                accent="el"
+                isAdmin={Boolean(isAdmin && canManage)}
+                busy={busy}
+                onSetTieBreaker={(tieIdx, val) => handleSetTieBreaker('el', tieIdx, val)}
+              />
+            </div>
           </div>
         </div>
       </section>

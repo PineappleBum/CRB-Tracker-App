@@ -342,7 +342,7 @@
     },
     "ChampionsLeague": {
       "title": "ChampionsLeague",
-      "description": "Season Champions League tournament with randomized 7-GW round-robin league phase fixtures, 2-legged semi-finals, and 1-leg final.",
+      "description": "Season Champions League & Europa League tournament with randomized 7-GW round-robin league phase fixtures, Top 4 Champions League and Bottom 4 Europa League 2-legged semi-finals, and 1-leg finals.",
       "type": "object",
       "properties": {
         "seasonId": {
@@ -381,7 +381,11 @@
         },
         "koTieBreakers": {
           "type": "array",
-          "description": "3-element integer list [sf1, sf2, final] for optional manual tie-breakers (0 = auto, 1 = Side A, 2 = Side B)."
+          "description": "3-element integer list [sf1, sf2, final] for optional Champions League manual tie-breakers (0 = auto, 1 = Side A, 2 = Side B)."
+        },
+        "elKoTieBreakers": {
+          "type": "array",
+          "description": "Optional 3-element integer list [elSf1, elSf2, elFinal] for Europa League manual tie-breakers (0 = auto, 1 = Side A, 2 = Side B)."
         },
         "visibility": {
           "type": "string",

@@ -131,7 +131,7 @@ export interface SingleSeasonRecordRow {
 }
 
 export interface TrophyEntry {
-  competition: 'League Title' | 'League Cup' | 'FA Cup' | 'Champions League';
+  competition: 'League Title' | 'League Cup' | 'FA Cup' | 'Champions League' | 'Europa League';
   seasonLabel: string;
 }
 
@@ -141,6 +141,7 @@ export interface TrophyCabinetRow {
   leagueCups: number;
   faCups: number;
   championsLeagues: number;
+  europaLeagues: number;
   totalTrophies: number;
   motmGolds: number;
   entries: TrophyEntry[];
@@ -1163,6 +1164,7 @@ export function computeTrophyCabinet(
         leagueCups: 0,
         faCups: 0,
         championsLeagues: 0,
+        europaLeagues: 0,
         totalTrophies: 0,
         motmGolds: 0,
         entries: [],
@@ -1209,6 +1211,13 @@ export function computeTrophyCabinet(
           row.totalTrophies += 1;
           row.entries.push({
             competition: 'Champions League',
+            seasonLabel: season.config.shortLabel,
+          });
+        } else if (cupName === 'Europa League') {
+          row.europaLeagues += 1;
+          row.totalTrophies += 1;
+          row.entries.push({
+            competition: 'Europa League',
             seasonLabel: season.config.shortLabel,
           });
         }

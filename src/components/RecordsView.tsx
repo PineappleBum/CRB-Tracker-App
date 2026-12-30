@@ -153,7 +153,7 @@ export function RecordsView({
             <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <span>
               Tracks completed League Titles (18/19–25/26) plus decided Cup trophies (League Cup,
-              FA Cup &amp; Champions League) including live seasons.
+              FA Cup, Champions League &amp; Europa League) including live seasons.
             </span>
           </div>
 
@@ -191,6 +191,8 @@ export function RecordsView({
                     <span>·</span>
                     <span>CL {row.championsLeagues}</span>
                     <span>·</span>
+                    <span>EL {row.europaLeagues}</span>
+                    <span>·</span>
                     <span className="inline-flex items-center gap-1">
                       <MedalIcon tier="gold" size={12} />
                       {row.motmGolds}
@@ -217,6 +219,7 @@ export function RecordsView({
                   <th className="py-3.5 px-3 text-right">League Cup</th>
                   <th className="py-3.5 px-3 text-right">FA Cup</th>
                   <th className="py-3.5 px-3 text-right">Champions Lge</th>
+                  <th className="py-3.5 px-3 text-right">Europa Lge</th>
                   <th className="py-3.5 px-3 text-right">Total Silverware</th>
                   <th className="py-3.5 pl-3 pr-5 text-right">MoTM Golds</th>
                 </tr>
@@ -259,6 +262,9 @@ export function RecordsView({
                       </td>
                       <td className="py-3.5 px-3 text-right text-slate-700 dark:text-slate-300">
                         {row.championsLeagues || '—'}
+                      </td>
+                      <td className="py-3.5 px-3 text-right text-slate-700 dark:text-slate-300">
+                        {row.europaLeagues || '—'}
                       </td>
                       <td className="py-3.5 px-3 text-right font-bold text-amber-600 dark:text-amber-400">
                         {row.totalTrophies > 0 ? (

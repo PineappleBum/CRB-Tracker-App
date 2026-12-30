@@ -538,7 +538,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'seasonId', 'startGw', 'groupGws', 'sfGws', 'finalGw', 'teams',
-          'fixturesCsv', 'koTieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
+          'fixturesCsv', 'koTieBreakers', 'elKoTieBreakers', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && data.seasonId is string
         && data.seasonId.size() == 4
@@ -552,6 +552,7 @@ service cloud.firestore {
         && isValidClTeams(data.teams)
         && isValidClFixturesCsv(data.fixturesCsv)
         && isValidClTieBreakers(data.koTieBreakers)
+        && (!('elKoTieBreakers' in data) || isValidClTieBreakers(data.elKoTieBreakers))
         && data.visibility is string
         && data.visibility.size() == 6
         && data.visibility == 'public'
@@ -564,7 +565,7 @@ service cloud.firestore {
     }
 
     // --- Collection: /championsLeagues/{seasonId} ---
-    // Public read-only Champions League draw & schedule; verified admin-only writes
+    // Public read-only Champions League & Europa League draw & schedule; verified admin-only writes
     match /championsLeagues/{seasonId} {
       allow get: if isValidSeasonId(seasonId)
         && (resource == null || existing().visibility == 'public');
@@ -589,7 +590,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'startGw', 'groupGws', 'sfGws', 'finalGw', 'teams', 'fixturesCsv',
-          'koTieBreakers', 'updatedBy', 'updatedAt'
+          'koTieBreakers', 'elKoTieBreakers', 'updatedBy', 'updatedAt'
         ])
         && isAdmin();
 
