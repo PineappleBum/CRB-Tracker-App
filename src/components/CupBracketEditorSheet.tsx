@@ -7,19 +7,22 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { AlertCircle, Check, Download, RotateCcw, Trophy, X } from 'lucide-react';
+import { AlertCircle, Check, Download, RotateCcw, Shuffle, Trophy, X } from 'lucide-react';
 import { normalizeName } from '../data/seasonsData';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import { ComputedSeason } from '../utils/calculations';
 import {
   BYE_TEAM,
   CUP_KEY_TO_NAME,
-  CUP_ROUND_META,
   CupBracketRecord,
   EditableCupKey,
   autoSyncBracketWithSeason,
   computeBracketTies,
+  generateRandomCupQfDraw,
   getBaselineCupBracket,
+  getCupDefaultStartGw,
+  getCupMaxStartGw,
+  getCupRoundSchedule,
   getScoreSlotIndex,
   getSeasonTeamOptions,
   isByeTeam,
@@ -82,6 +85,7 @@ export function CupBracketEditorSheet({
     setDraft({
       ...source,
       seasonId: season.id,
+      startGw: source.startGw ?? getCupDefaultStartGw(cupKey),
       qfTeams: [...source.qfTeams],
       scores: [...source.scores],
       tieBreakers: [...source.tieBreakers],
@@ -93,14 +97,15 @@ export function CupBracketEditorSheet({
     setPullStatus(null);
   }, [open, cupKey, season.id]);
 
-  // Sync default GW dropdowns when active round or cup changes
+  // Sync default GW dropdowns when active round, cup, or startGw changes
   useEffect(() => {
     if (!cupKey) return;
-    const [g1, g2] = CUP_ROUND_META[cupKey].defaultRoundGws[activeRound];
+    const schedule = getCupRoundSchedule(cupKey, draft?.startGw);
+    const [g1, g2] = schedule.defaultRoundGws[activeRound];
     setPullLeg1Gw(g1);
     setPullLeg2Gw(g2);
     setPullStatus(null);
-  }, [cupKey, activeRound]);
+  }, [cupKey, activeRound, draft?.startGw]);
 
   useEffect(() => {
     if (!open) return;
@@ -123,7 +128,7 @@ export function CupBracketEditorSheet({
   if (!open || !cupKey || !draft) return null;
 
   const compName = CUP_KEY_TO_NAME[cupKey];
-  const meta = CUP_ROUND_META[cupKey];
+  const schedule = getCupRoundSchedule(cupKey, draft.startGw);
   const isTwoLegged = draft.legsPerRound === 2;
   const isInCloud = Boolean(cloudCups[cupKey]);
 
@@ -239,6 +244,24 @@ export function CupBracketEditorSheet({
     setSavedMsg(null);
   };
 
+  const handleRandomDrawQfs = () => {
+    if (teamOptions.length < 4) return;
+    const drawn = generateRandomCupQfDraw(teamOptions.map((o) => o.team));
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            qfTeams: drawn,
+            scores: Array(28).fill(-1),
+            tieBreakers: Array(7).fill(0),
+          }
+        : prev
+    );
+    setPullStatus('Randomly drew Quarter-finals (blank scores will auto-sync live on save).');
+    setErrorMsg(null);
+    setSavedMsg(null);
+  };
+
   const handleSave = async () => {
     setErrorMsg(null);
     setSavedMsg(null);
@@ -266,6 +289,10 @@ export function CupBracketEditorSheet({
     const tieBreakersCsv = cleanTieBreakers.join(',');
 
     const legsPerRound: 1 | 2 = cupKey === 'league_cup' ? 2 : 1;
+    const cleanStartGw = Math.max(
+      1,
+      Math.min(getCupMaxStartGw(cupKey), Math.round(draft.startGw ?? getCupDefaultStartGw(cupKey)))
+    );
     const docId = `${season.id}_${cupKey}`;
     const docPath = `cups/${docId}`;
     const ref = doc(db, 'cups', docId);
@@ -277,6 +304,7 @@ export function CupBracketEditorSheet({
       if (existingSnap.exists()) {
         opType = OperationType.UPDATE;
         await updateDoc(ref, {
+          startGw: cleanStartGw,
           qfTeams: cleanTeams,
           scoresCsv,
           tieBreakersCsv,
@@ -289,6 +317,7 @@ export function CupBracketEditorSheet({
           seasonId: season.id,
           cupKey,
           legsPerRound,
+          startGw: cleanStartGw,
           qfTeams: cleanTeams,
           scoresCsv,
           tieBreakersCsv,
@@ -437,12 +466,32 @@ export function CupBracketEditorSheet({
             })}
           </div>
 
-          {/* Pull Scores from Gameweeks Bar */}
+          {/* Start GW + Random Draw + Pull Scores Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <div className="flex items-center flex-wrap gap-2 text-xs">
-              <span className="text-slate-600 dark:text-slate-400 font-medium">
-                {isTwoLegged ? 'Pull legs:' : 'Pull from:'}
-              </span>
+              <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-medium">
+                <span>Start:</span>
+                <select
+                  value={schedule.startGw}
+                  aria-label="Cup start gameweek"
+                  onChange={(e) => {
+                    const nextStart = Number(e.target.value);
+                    setDraft((prev) => (prev ? { ...prev, startGw: nextStart } : prev));
+                    setErrorMsg(null);
+                    setSavedMsg(null);
+                  }}
+                  className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 font-mono-num text-xs font-semibold text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  {Array.from({ length: getCupMaxStartGw(cupKey) }, (_, i) => i + 1).map((gw) => (
+                    <option key={gw} value={gw}>
+                      GW {gw}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+
               <select
                 value={pullLeg1Gw}
                 aria-label={isTwoLegged ? 'Leg 1 gameweek' : 'Round gameweek'}
@@ -474,7 +523,17 @@ export function CupBracketEditorSheet({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center flex-wrap gap-1.5">
+              {activeRound === 0 && (
+                <button
+                  type="button"
+                  onClick={handleRandomDrawQfs}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#152036] border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:border-emerald-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span>Random Draw</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleAutoSyncAllRounds}
@@ -503,11 +562,11 @@ export function CupBracketEditorSheet({
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
               <span>
                 {activeRound === 0
-                  ? 'Select teams in bracket positions and pull or enter scores'
+                  ? 'Select teams or click Random Draw · blank scores auto-sync live'
                   : 'Teams populate automatically from previous round winners'}
               </span>
               <span className="font-mono-num font-semibold shrink-0 ml-2">
-                {meta.roundGws[activeRound]}
+                {schedule.roundGws[activeRound]}
               </span>
             </div>
           )}

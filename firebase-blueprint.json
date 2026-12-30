@@ -82,6 +82,10 @@
           "type": "integer",
           "description": "Number of gameweek legs per round (2 for League Cup, 1 for FA Cup)."
         },
+        "startGw": {
+          "type": "integer",
+          "description": "Optional starting gameweek number for Quarter-finals (1..33 for League Cup, 1..36 for FA Cup)."
+        },
         "qfTeams": {
           "type": "array",
           "description": "Ordered 8-element string list of Quarter-final team slots (empty string for unassigned, max 60 chars each)."

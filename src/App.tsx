@@ -456,11 +456,21 @@ export default function App() {
             parsedTieBreakers.length === 7 &&
             parsedTieBreakers.every((n) => Number.isInteger(n))
           ) {
+            const rawStartGw = data.startGw;
+            const parsedStartGw =
+              typeof rawStartGw === 'number' &&
+              Number.isInteger(rawStartGw) &&
+              rawStartGw >= 1 &&
+              rawStartGw <= 36
+                ? rawStartGw
+                : undefined;
+
             if (!next[seasonId]) next[seasonId] = {};
             next[seasonId][data.cupKey as EditableCupKey] = {
               seasonId,
               cupKey: data.cupKey,
               legsPerRound: data.legsPerRound,
+              ...(parsedStartGw !== undefined ? { startGw: parsedStartGw } : {}),
               qfTeams: data.qfTeams.map((t: unknown) => String(t ?? '')),
               scores: parsedScores,
               tieBreakers: parsedTieBreakers,

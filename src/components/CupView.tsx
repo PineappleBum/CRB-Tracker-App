@@ -1,10 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Check, Pencil, Star, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Check, Loader2, Pencil, Play, Shuffle, Star, Trophy } from 'lucide-react';
 import { CupCompetition, CupSide, CupTie, SeasonId } from '../data/seasonsData';
+import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import { SyncedFplDraftData } from '../types/draftAnalytics';
 import { ComputedSeason } from '../utils/calculations';
 import { ChampionsLeagueRecord } from '../utils/championsLeague';
-import { CUP_NAME_TO_KEY, EditableCupKey } from '../utils/cupBrackets';
+import {
+  CUP_NAME_TO_KEY,
+  EditableCupKey,
+  generateRandomCupQfDraw,
+  getCupDefaultStartGw,
+  getCupMaxStartGw,
+  getCupRoundSchedule,
+  getSeasonTeamOptions,
+} from '../utils/cupBrackets';
 import { ChampionsLeagueView } from './ChampionsLeagueView';
 
 interface CupViewProps {
@@ -150,23 +160,49 @@ function getDefaultRoundIndex(rounds: CupCompetition['rounds']): number {
 }
 
 function CompetitionBracket({
+  season,
+  cupKey,
   name,
   competition,
   canEdit,
   onEdit,
+  onNotice,
 }: {
+  season: ComputedSeason;
+  cupKey?: EditableCupKey;
   name: string;
   competition: CupCompetition;
   canEdit: boolean;
   onEdit?: () => void;
+  onNotice?: (msg: string) => void;
 }) {
   const rounds = competition.rounds ?? [];
   const defaultIdx = getDefaultRoundIndex(rounds);
   const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(defaultIdx);
+  const [startGw, setStartGw] = useState<number>(() =>
+    cupKey ? getCupDefaultStartGw(cupKey) : 19
+  );
+  const [busy, setBusy] = useState(false);
+  const [confirmRedraw, setConfirmRedraw] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedRoundIdx(defaultIdx);
   }, [name, defaultIdx]);
+
+  useEffect(() => {
+    if (cupKey) {
+      setStartGw(getCupDefaultStartGw(cupKey));
+    }
+    setConfirmRedraw(false);
+    setActionError(null);
+  }, [cupKey, season.id]);
+
+  const teamOptions = useMemo(() => getSeasonTeamOptions(season), [season]);
+  const schedulePreview = useMemo(
+    () => (cupKey ? getCupRoundSchedule(cupKey, startGw) : null),
+    [cupKey, startGw]
+  );
 
   const activeRound = rounds[selectedRoundIdx];
 
@@ -177,6 +213,99 @@ function CompetitionBracket({
         (t.b.legs && t.b.legs.length === 1)
     )
   );
+
+  const hasAnyScoredLeg = rounds.some((r) =>
+    r.ties.some(
+      (t) =>
+        (t.a.legs && t.a.legs.some((v) => v !== null && v !== undefined)) ||
+        (t.b.legs && t.b.legs.some((v) => v !== null && v !== undefined))
+    )
+  );
+
+  const handleAutoDrawCup = async (isRedraw: boolean) => {
+    if (!cupKey) return;
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      setActionError('You must be signed in as admin to start a cup draw.');
+      return;
+    }
+    if (teamOptions.length < 4) {
+      setActionError('At least 4 teams are needed to generate a knockout draw.');
+      return;
+    }
+
+    const qfTeams = generateRandomCupQfDraw(teamOptions.map((o) => o.team));
+    const legsPerRound: 1 | 2 = cupKey === 'league_cup' ? 2 : 1;
+    const maxStart = getCupMaxStartGw(cupKey);
+    const cleanStartGw = Math.max(1, Math.min(maxStart, Math.round(startGw)));
+    const scoresCsv = Array(28).fill(-1).join(',');
+    const tieBreakersCsv = Array(7).fill(0).join(',');
+
+    const docId = `${season.id}_${cupKey}`;
+    const docPath = `cups/${docId}`;
+    const ref = doc(db, 'cups', docId);
+
+    setBusy(true);
+    setActionError(null);
+    let opType = OperationType.CREATE;
+    try {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        opType = OperationType.UPDATE;
+        const existingStartGw = existingSnap.data()?.startGw;
+        const nextStartGw =
+          isRedraw &&
+          typeof existingStartGw === 'number' &&
+          Number.isInteger(existingStartGw) &&
+          existingStartGw >= 1 &&
+          existingStartGw <= maxStart
+            ? existingStartGw
+            : cleanStartGw;
+
+        await updateDoc(ref, {
+          startGw: nextStartGw,
+          qfTeams,
+          scoresCsv,
+          tieBreakersCsv,
+          updatedBy: uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        opType = OperationType.CREATE;
+        await setDoc(ref, {
+          seasonId: season.id,
+          cupKey,
+          legsPerRound,
+          startGw: cleanStartGw,
+          qfTeams,
+          scoresCsv,
+          tieBreakersCsv,
+          visibility: 'public',
+          updatedBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setConfirmRedraw(false);
+      onNotice?.(
+        isRedraw
+          ? `${name} Quarter-finals re-drawn — live scoring stays automated.`
+          : `${name} started from GW ${cleanStartGw} — Quarter-finals randomly drawn & auto-scoring live!`
+      );
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.toLowerCase().includes('permission')) {
+        try {
+          handleFirestoreError(error, opType, docPath);
+        } catch {
+          // Keep UI alive to display inline error
+        }
+      }
+      setActionError(msg || `Could not start ${name}. Please try again.`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -192,36 +321,137 @@ function CompetitionBracket({
           )}
         </div>
 
-        {canEdit && onEdit && (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>{rounds.length === 0 ? `Set Up ${name}` : 'Edit Bracket'}</span>
-          </button>
+        {canEdit && rounds.length > 0 && (
+          <div className="flex items-center flex-wrap gap-2 self-start shrink-0">
+            {cupKey && !hasAnyScoredLeg && (
+              confirmRedraw ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleAutoDrawCup(true)}
+                    className="min-h-[40px] px-3 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-500 transition-colors inline-flex items-center gap-1.5"
+                  >
+                    {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Shuffle className="w-3.5 h-3.5" />}
+                    <span>Confirm Re-draw</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmRedraw(false)}
+                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmRedraw(true)}
+                  className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131C2E] text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors whitespace-nowrap"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span>Re-draw QFs</span>
+                </button>
+              )
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit Bracket</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
+      {actionError && (
+        <div className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-300 dark:border-rose-500/35 text-xs text-rose-700 dark:text-rose-300">
+          {actionError}
+        </div>
+      )}
+
       {rounds.length === 0 ? (
-        <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl p-8 text-center shadow-xs dark:shadow-none">
-          <Trophy className="w-8 h-8 text-slate-400 dark:text-slate-600 mx-auto mb-3" />
-          <div className="text-base font-semibold text-slate-900 dark:text-slate-200">
-            Fixtures Not Started Yet
+        <div className="bg-white dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800/80 rounded-2xl p-6 sm:p-8 shadow-xs dark:shadow-none max-w-xl mx-auto text-center space-y-5">
+          <div className="space-y-2">
+            <Trophy className="w-9 h-9 text-emerald-600 dark:text-emerald-400 mx-auto" />
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+              {canEdit && cupKey ? `Ready to Start ${name}` : 'Fixtures Not Started Yet'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+              {cupKey === 'league_cup'
+                ? 'Randomly draws all league teams into 4 Quarter-final ties across 2-legged rounds (QF → SF → Final), then automatically scores and advances winners from your weekly gameweeks.'
+                : 'Randomly draws all league teams into 4 Quarter-final ties for single-gameweek knockout rounds (QF → SF → Final), then automatically scores and advances winners every week.'}
+            </p>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
-            Bracket ties will appear here once this competition kicks off in the season schedule.
-          </p>
-          {canEdit && onEdit && (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="mt-4 min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            >
-              <Pencil className="w-4 h-4" />
-              <span>Set Up {name} Bracket</span>
-            </button>
+
+          {canEdit && cupKey && schedulePreview && (
+            <div className="space-y-4 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <label
+                  htmlFor={`cup-start-gw-${cupKey}`}
+                  className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Start Gameweek
+                </label>
+                <select
+                  id={`cup-start-gw-${cupKey}`}
+                  value={startGw}
+                  onChange={(e) => setStartGw(Number(e.target.value))}
+                  disabled={busy}
+                  className="min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0E1627] border border-slate-300 dark:border-slate-700 text-sm font-mono-num font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  {Array.from({ length: getCupMaxStartGw(cupKey) }, (_, i) => i + 1).map((gw) => (
+                    <option key={gw} value={gw}>
+                      GW {gw}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400 font-mono-num">
+                <span>QF: {schedulePreview.roundGws[0]}</span>
+                <span aria-hidden="true">·</span>
+                <span>SF: {schedulePreview.roundGws[1]}</span>
+                <span aria-hidden="true">·</span>
+                <span>Final: {schedulePreview.roundGws[2]}</span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleAutoDrawCup(false)}
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:opacity-60"
+                >
+                  {busy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current" />
+                  )}
+                  <span>
+                    {busy ? 'Drawing Fixtures...' : `Start ${name} & Draw Fixtures`}
+                  </span>
+                </button>
+
+                {onEdit && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={onEdit}
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Set Up Manually</span>
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
       ) : (
@@ -446,10 +676,13 @@ export function CupView({
       ) : (
         currentComp && (
           <CompetitionBracket
+            season={season}
+            cupKey={editableKey}
             name={activeName}
             competition={currentComp}
             canEdit={Boolean(isAdmin && editableKey && onEditCup)}
             onEdit={editableKey && onEditCup ? () => onEditCup(editableKey) : undefined}
+            onNotice={onNotice}
           />
         )
       )}

@@ -175,7 +175,7 @@ service cloud.firestore {
           'tieBreakersCsv', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'seasonId', 'cupKey', 'legsPerRound', 'qfTeams', 'scoresCsv',
+          'seasonId', 'cupKey', 'legsPerRound', 'startGw', 'qfTeams', 'scoresCsv',
           'tieBreakersCsv', 'visibility', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && data.seasonId is string
@@ -184,8 +184,10 @@ service cloud.firestore {
         && data.cupKey is string
         && data.legsPerRound is int
         && (
-          (data.cupKey == 'league_cup' && data.legsPerRound == 2)
-          || (data.cupKey == 'fa_cup' && data.legsPerRound == 1)
+          (data.cupKey == 'league_cup' && data.legsPerRound == 2
+            && (!('startGw' in data) || (data.startGw is int && data.startGw >= 1 && data.startGw <= 33)))
+          || (data.cupKey == 'fa_cup' && data.legsPerRound == 1
+            && (!('startGw' in data) || (data.startGw is int && data.startGw >= 1 && data.startGw <= 36)))
         )
         && isValidQfTeams(data.qfTeams)
         && isValidScoresCsv(data.scoresCsv)
@@ -302,7 +304,7 @@ service cloud.firestore {
         && incoming().visibility == existing().visibility
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['qfTeams', 'scoresCsv', 'tieBreakersCsv', 'updatedBy', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['startGw', 'qfTeams', 'scoresCsv', 'tieBreakersCsv', 'updatedBy', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isSignedIn()

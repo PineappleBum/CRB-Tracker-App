@@ -28,6 +28,7 @@ export interface CupBracketRecord {
   seasonId: SeasonId;
   cupKey: EditableCupKey;
   legsPerRound: 1 | 2;
+  startGw?: number; // Optional starting GW for QF (defaults to 9 for League Cup, 19 for FA Cup)
   qfTeams: string[]; // 8 team slots (4 QFs x 2 sides), '' = unassigned, '__BYE__' = bye
   scores: number[]; // 28 ints (7 ties x 2 sides x 2 legs), -1 = blank, 0..300 = score
   tieBreakers: number[]; // 7 ints (0 = none, 1 = side A wins draw, 2 = side B wins draw)
@@ -98,6 +99,123 @@ export const CUP_ROUND_META: Record<
   },
 };
 
+export function getCupDefaultStartGw(cupKey: EditableCupKey): number {
+  return cupKey === 'league_cup' ? 9 : 19;
+}
+
+export function getCupMaxStartGw(cupKey: EditableCupKey): number {
+  return cupKey === 'league_cup' ? 33 : 36;
+}
+
+export interface CupRoundSchedule {
+  startGw: number;
+  endGw: number;
+  legsPerRound: 1 | 2;
+  scheduleText: string;
+  roundNames: [string, string, string];
+  roundGws: [string, string, string];
+  defaultRoundGws: [[number, number], [number, number], [number, number]];
+}
+
+/**
+ * Computes QF / SF / Final GW labels and exact leg GWs from a starting GW.
+ * League Cup: 2 legs/round (6 GWs total: s..s+5).
+ * FA Cup: 1 leg/round (3 GWs total: s..s+2).
+ */
+export function getCupRoundSchedule(
+  cupKey: EditableCupKey,
+  rawStartGw?: number
+): CupRoundSchedule {
+  const maxStart = getCupMaxStartGw(cupKey);
+  const fallbackStart = getCupDefaultStartGw(cupKey);
+  const startGw =
+    typeof rawStartGw === 'number' && Number.isInteger(rawStartGw) && rawStartGw >= 1 && rawStartGw <= maxStart
+      ? rawStartGw
+      : fallbackStart;
+
+  if (cupKey === 'league_cup') {
+    const endGw = startGw + 5;
+    return {
+      startGw,
+      endGw,
+      legsPerRound: 2,
+      scheduleText: `Runs from GW ${startGw} to GW ${endGw} (Two-legged ties)`,
+      roundNames: ['Quarter-finals', 'Semi-finals', 'Final'],
+      roundGws: [
+        `GW ${startGw} & ${startGw + 1}`,
+        `GW ${startGw + 2} & ${startGw + 3}`,
+        `GW ${startGw + 4} & ${startGw + 5}`,
+      ],
+      defaultRoundGws: [
+        [startGw, startGw + 1],
+        [startGw + 2, startGw + 3],
+        [startGw + 4, startGw + 5],
+      ],
+    };
+  }
+
+  const endGw = startGw + 2;
+  return {
+    startGw,
+    endGw,
+    legsPerRound: 1,
+    scheduleText: `Runs from GW ${startGw} to GW ${endGw} (Single-gameweek knockout)`,
+    roundNames: ['Quarter-finals', 'Semi-finals', 'Final'],
+    roundGws: [`GW ${startGw}`, `GW ${startGw + 1}`, `GW ${startGw + 2}`],
+    defaultRoundGws: [
+      [startGw, startGw],
+      [startGw + 1, startGw + 1],
+      [startGw + 2, startGw + 2],
+    ],
+  };
+}
+
+/**
+ * Randomly draws up to 8 teams into 4 Quarter-final ties (8 slots).
+ * If fewer than 8 teams exist in a custom season, automatically awards BYEs
+ * cleanly without ever pairing two BYEs against each other.
+ */
+export function generateRandomCupQfDraw(teamNames: string[]): string[] {
+  const clean = teamNames
+    .map((t) => normalizeTeamName(t))
+    .filter((t) => t.length > 0 && !isByeTeam(t))
+    .slice(0, 8);
+
+  // Fisher-Yates shuffle
+  const shuffled = [...clean];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  if (shuffled.length === 8) {
+    return shuffled;
+  }
+
+  // Spread teams across the 4 ties first, filling any remaining side B slots with BYE_TEAM
+  const slots = Array<string>(8).fill(BYE_TEAM);
+  const byeCount = Math.max(0, 8 - shuffled.length);
+  // First assign one real team to each tie's side A (indices 0, 2, 4, 6)
+  let idx = 0;
+  for (let t = 0; t < 4 && idx < shuffled.length; t++) {
+    slots[t * 2] = shuffled[idx++];
+  }
+  // Then assign remaining teams to side B starting from later ties so top draws get BYEs
+  const sideBOrder = [7, 5, 3, 1].slice(0, Math.max(0, 4 - byeCount));
+  for (const pos of sideBOrder) {
+    if (idx < shuffled.length) {
+      slots[pos] = shuffled[idx++];
+    }
+  }
+  // Fill any leftover real teams into open BYE slots
+  for (let s = 0; s < 8 && idx < shuffled.length; s++) {
+    if (slots[s] === BYE_TEAM) {
+      slots[s] = shuffled[idx++];
+    }
+  }
+  return slots;
+}
+
 const TEAM_FULL_MANAGERS: Record<string, string> = {
   'Le Saux Solid Crew': 'Chris Richards',
   CrazyNdlovu: 'Max Barnard',
@@ -140,12 +258,14 @@ export function getScoreSlotIndex(
 
 export function createEmptyCupBracket(
   seasonId: SeasonId,
-  cupKey: EditableCupKey
+  cupKey: EditableCupKey,
+  startGw?: number
 ): CupBracketRecord {
   return {
     seasonId,
     cupKey,
     legsPerRound: CUP_ROUND_META[cupKey].legsPerRound,
+    startGw: startGw ?? getCupDefaultStartGw(cupKey),
     qfTeams: Array(8).fill(''),
     scores: Array(28).fill(-1),
     tieBreakers: Array(7).fill(0),
@@ -398,14 +518,14 @@ export function autoSyncBracketWithSeason(
   const hasAnyTeam = bracket.qfTeams.some((t) => normalizeTeamName(t).length > 0);
   if (!hasAnyTeam) return { record: bracket, autoFilledCount: 0 };
 
-  const meta = CUP_ROUND_META[bracket.cupKey];
+  const schedule = getCupRoundSchedule(bracket.cupKey, bracket.startGw);
   const nextScores = [...bracket.scores];
   let autoFilledCount = 0;
 
   for (let roundIdx = 0 as 0 | 1 | 2; roundIdx <= 2; roundIdx = (roundIdx + 1) as 0 | 1 | 2) {
     const tiesNow = computeBracketTies({ ...bracket, scores: nextScores });
     const roundTies = tiesNow.filter((t) => t.roundIndex === roundIdx);
-    const roundGws = meta.defaultRoundGws[roundIdx];
+    const roundGws = schedule.defaultRoundGws[roundIdx];
 
     for (const tie of roundTies) {
       if (tie.isByeTie) continue;
@@ -445,13 +565,13 @@ export function buildCupCompetitionFromBracket(
   bracket: CupBracketRecord,
   season?: ComputedSeason
 ): CupCompetition {
-  const meta = CUP_ROUND_META[bracket.cupKey];
+  const schedule = getCupRoundSchedule(bracket.cupKey, bracket.startGw);
   const hasAnyTeam = bracket.qfTeams.some((t) => normalizeTeamName(t).length > 0);
   const hasAnyScore = bracket.scores.some((s) => s >= 0);
 
   if (!hasAnyTeam && !hasAnyScore) {
     return {
-      subtitle: meta.scheduleText,
+      subtitle: schedule.scheduleText,
     };
   }
 
@@ -509,26 +629,26 @@ export function buildCupCompetitionFromBracket(
 
   const rounds: CupRound[] = [
     {
-      name: meta.roundNames[0],
-      gws: meta.roundGws[0],
+      name: schedule.roundNames[0],
+      gws: schedule.roundGws[0],
       ties: [toCupTie(ties[0]), toCupTie(ties[1]), toCupTie(ties[2]), toCupTie(ties[3])],
     },
     {
-      name: meta.roundNames[1],
-      gws: meta.roundGws[1],
+      name: schedule.roundNames[1],
+      gws: schedule.roundGws[1],
       ties: [toCupTie(ties[4]), toCupTie(ties[5])],
     },
     {
-      name: meta.roundNames[2],
-      gws: meta.roundGws[2],
+      name: schedule.roundNames[2],
+      gws: schedule.roundGws[2],
       ties: [toCupTie(ties[6])],
     },
   ];
 
   const finalTie = ties[6];
-  let subtitle = meta.scheduleText;
+  let subtitle = schedule.scheduleText;
   if (finalTie.winnerTeam && finalTie.runnerUpTeam) {
-    subtitle = `${meta.scheduleText} · Winner: ${finalTie.winnerTeam} (${resolveDisplayMgr(
+    subtitle = `${schedule.scheduleText} · Winner: ${finalTie.winnerTeam} (${resolveDisplayMgr(
       finalTie.winnerTeam
     )}) · Runner-up: ${finalTie.runnerUpTeam} (${resolveDisplayMgr(finalTie.runnerUpTeam)})`;
   }
