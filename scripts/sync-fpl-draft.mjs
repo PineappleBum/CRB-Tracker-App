@@ -101,6 +101,9 @@ async function main() {
     teamShortById.set(Number(t.id), String(t.short_name || t.name || '').slice(0, 4));
   }
 
+  const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  const GOAL_PTS_BY_POS = { GKP: 6, DEF: 6, MID: 5, FWD: 4 };
+
   const allPlayersById = new Map();
   for (const el of bootstrap?.elements || []) {
     allPlayersById.set(Number(el.id), {
@@ -108,6 +111,15 @@ async function main() {
       t: teamShortById.get(Number(el.team)) || 'PL',
       p: POS_BY_TYPE[Number(el.element_type)] || 'MID',
       pts: typeof el.total_points === 'number' ? Math.round(el.total_points) : 0,
+      g: Math.round(Number(el.goals_scored) || 0),
+      a: Math.round(Number(el.assists) || 0),
+      cs: Math.round(Number(el.clean_sheets) || 0),
+      xg: round2(el.expected_goals),
+      xa: round2(el.expected_assists),
+      xgi: round2(el.expected_goal_involvements),
+      gc: Math.round(Number(el.goals_conceded) || 0),
+      xgc: round2(el.expected_goals_conceded),
+      min: Math.round(Number(el.minutes) || 0),
     });
   }
 
@@ -220,20 +232,37 @@ async function main() {
   // Track which player IDs we need to include in the compact output dictionary
   const referencedPlayerIds = new Set();
 
-  // Fetch live event player points & per-stat explain rows for every synced GW
-  console.log(`Fetching player points for ${syncedGws.length} gameweeks...`);
+  // Fetch live event player points, per-stat explain rows & Opta expected stats for every synced GW
+  console.log(`Fetching player points & expected stats for ${syncedGws.length} gameweeks...`);
   const livePointsByGw = new Map();
   const liveExplainByGw = new Map();
+  const liveExpectedByGw = new Map();
   await runPool(syncedGws, 8, async (gw) => {
     const liveData = await fetchJson(`https://draft.premierleague.com/api/event/${gw}/live`);
     const ptsMap = new Map();
     const explainMap = new Map();
+    const expMap = new Map();
     if (liveData?.elements && typeof liveData.elements === 'object') {
       for (const [elIdStr, elObj] of Object.entries(liveData.elements)) {
         const elId = Number(elIdStr);
-        const pts = elObj?.stats?.total_points;
+        const st = elObj?.stats;
+        const pts = st?.total_points;
         if (typeof pts === 'number') {
           ptsMap.set(elId, Math.round(pts));
+        }
+        if (st && typeof st === 'object') {
+          const minutes = Number(st.minutes) || 0;
+          const xg = Number(st.expected_goals) || 0;
+          const xa = Number(st.expected_assists) || 0;
+          const xgi = Number(st.expected_goal_involvements) || xg + xa;
+          const xgc = Number(st.expected_goals_conceded) || 0;
+          const goals = Number(st.goals_scored) || 0;
+          const assists = Number(st.assists) || 0;
+          const cs = Number(st.clean_sheets) || 0;
+          const gc = Number(st.goals_conceded) || 0;
+          if (minutes > 0 || xgi > 0 || goals > 0 || assists > 0) {
+            expMap.set(elId, { minutes, goals, assists, xg, xa, xgi, cs, gc, xgc });
+          }
         }
         if (Array.isArray(elObj?.explain) && elObj.explain.length > 0) {
           const statRows = [];
@@ -257,6 +286,7 @@ async function main() {
     }
     livePointsByGw.set(gw, ptsMap);
     liveExplainByGw.set(gw, explainMap);
+    liveExpectedByGw.set(gw, expMap);
   });
 
   // Fetch every manager's 15-man picks for every synced GW
@@ -281,6 +311,19 @@ async function main() {
     points: {},
     values: {},
   }));
+  const expectedByManager = MANAGER_COLUMNS.map(() => ({
+    goals: 0,
+    assists: 0,
+    xg: 0,
+    xa: 0,
+    xgi: 0,
+    defCs: 0,
+    defXcs: 0,
+    defGc: 0,
+    defXgc: 0,
+    attLuckPts: 0,
+    defLuckPts: 0,
+  }));
 
   await runPool(pickJobs, 12, async ({ gw, colIndex, entryId }) => {
     const data = await fetchJson(
@@ -288,6 +331,7 @@ async function main() {
     );
     const ptsMap = livePointsByGw.get(gw) || new Map();
     const explainMap = liveExplainByGw.get(gw) || new Map();
+    const expMap = liveExpectedByGw.get(gw) || new Map();
     const picks = Array.isArray(data?.picks)
       ? [...data.picks].sort((a, b) => Number(a.position) - Number(b.position))
       : [];
@@ -316,6 +360,29 @@ async function main() {
           for (const row of statRows) {
             mgrScoring.points[row.stat] = (mgrScoring.points[row.stat] || 0) + row.points;
             mgrScoring.values[row.stat] = (mgrScoring.values[row.stat] || 0) + row.value;
+          }
+        }
+
+        const exp = expMap.get(elId);
+        if (exp) {
+          const pInfo = allPlayersById.get(elId);
+          const pPos = pInfo?.p || 'MID';
+          const goalPts = GOAL_PTS_BY_POS[pPos] || 5;
+          const mgrExp = expectedByManager[colIndex];
+          mgrExp.goals += exp.goals;
+          mgrExp.assists += exp.assists;
+          mgrExp.xg += exp.xg;
+          mgrExp.xa += exp.xa;
+          mgrExp.xgi += exp.xgi;
+          mgrExp.attLuckPts += (exp.goals - exp.xg) * goalPts + (exp.assists - exp.xa) * 3;
+
+          if (pPos === 'GKP' || pPos === 'DEF') {
+            mgrExp.defCs += exp.cs;
+            mgrExp.defGc += exp.gc;
+            mgrExp.defXgc += exp.xgc;
+            const xcs = exp.minutes >= 60 ? Math.exp(-exp.xgc) : 0;
+            mgrExp.defXcs += xcs;
+            mgrExp.defLuckPts += (exp.cs - xcs) * 4 + (exp.xgc - exp.gc) * 0.5;
           }
         }
       } else {
@@ -526,6 +593,22 @@ async function main() {
       txPointsOut: txPointsOutByMgr[colIndex],
       txNetDiff: txPointsInByMgr[colIndex] - txPointsOutByMgr[colIndex],
       scoringBreakdown: scoringByManager[colIndex],
+      expectedStats: {
+        goals: expectedByManager[colIndex].goals,
+        assists: expectedByManager[colIndex].assists,
+        xg: round2(expectedByManager[colIndex].xg),
+        xa: round2(expectedByManager[colIndex].xa),
+        xgi: round2(expectedByManager[colIndex].xgi),
+        defCs: expectedByManager[colIndex].defCs,
+        defXcs: round2(expectedByManager[colIndex].defXcs),
+        defGc: expectedByManager[colIndex].defGc,
+        defXgc: round2(expectedByManager[colIndex].defXgc),
+        attLuckPts: round2(expectedByManager[colIndex].attLuckPts),
+        defLuckPts: round2(expectedByManager[colIndex].defLuckPts),
+        totalLuckPts: round2(
+          expectedByManager[colIndex].attLuckPts + expectedByManager[colIndex].defLuckPts
+        ),
+      },
       mvp,
       squad,
     };

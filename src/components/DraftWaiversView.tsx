@@ -13,9 +13,13 @@ import {
 } from 'lucide-react';
 import { PlayerPosition, SyncedFplDraftData } from '../types/draftAnalytics';
 import { ComputedSeason, ManagerSeasonStats, ordinal } from '../utils/calculations';
+import { AllPlayH2HView } from './AllPlayH2HView';
+import { DraftReportCard } from './DraftReportCard';
 import { HowPointsScoredCard } from './HowPointsScoredCard';
+import { OptimalAndLuckView } from './OptimalAndLuckView';
 
-type DraftSubTab = 'overview' | 'board' | 'waivers';
+type DraftSubTab = 'overview' | 'optimal' | 'allplay' | 'waivers' | 'board';
+type DraftBoardSubMode = 'report' | 'picks';
 type PositionMode = 'total' | 'perPlayer';
 type TxViewMode = 'summary' | 'full';
 type TxSummarySort = 'net' | 'in' | 'out' | 'moves';
@@ -78,6 +82,7 @@ export function DraftWaiversView({
   onSelectManager,
 }: DraftWaiversViewProps) {
   const [subTab, setSubTab] = useState<DraftSubTab>('overview');
+  const [boardSubMode, setBoardSubMode] = useState<DraftBoardSubMode>('report');
   const [positionMode, setPositionMode] = useState<PositionMode>('total');
 
   // Draft Board filters
@@ -326,15 +331,17 @@ export function DraftWaiversView({
       {/* Sub-tab Switcher */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div
-          className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar max-w-full"
           role="tablist"
-          aria-label="Draft and waivers sections"
+          aria-label="Draft and analytics sections"
         >
           {(
             [
               { id: 'overview', label: 'Insights & Positions' },
+              { id: 'optimal', label: 'Optimal & Luck' },
+              { id: 'allplay', label: 'All-Play & H2H' },
               { id: 'waivers', label: `Transactions (${approvedCount})` },
-              { id: 'board', label: `Draft Board (${draftData.draftPicks.length})` },
+              { id: 'board', label: 'Draft & Grades' },
             ] as { id: DraftSubTab; label: string }[]
           ).map((t) => {
             const active = subTab === t.id;
@@ -345,7 +352,7 @@ export function DraftWaiversView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubTab(t.id)}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   active
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -357,6 +364,25 @@ export function DraftWaiversView({
           })}
         </div>
       </div>
+
+      {/* SUB-TAB: OPTIMAL LINEUPS & OPTA LUCK INDEX */}
+      {subTab === 'optimal' && (
+        <OptimalAndLuckView
+          season={season}
+          draftData={draftData}
+          pinnedManager={pinnedManager}
+          onSelectManager={onSelectManager}
+        />
+      )}
+
+      {/* SUB-TAB: ALL-PLAY RECORD, CONSISTENCY & H2H MATRIX */}
+      {subTab === 'allplay' && (
+        <AllPlayH2HView
+          season={season}
+          pinnedManager={pinnedManager}
+          onSelectManager={onSelectManager}
+        />
+      )}
 
       {/* SUB-TAB 1: POINTS BY POSITION, BENCH POINTS, DRAFT VS WAIVER & AWARDS */}
       {subTab === 'overview' && (
@@ -1149,8 +1175,45 @@ export function DraftWaiversView({
         </section>
       )}
 
-      {/* SUB-TAB 3: FULL 120-PICK AUGUST DRAFT BOARD */}
+      {/* SUB-TAB: AUGUST DRAFT REPORT CARD & FULL 120-PICK DRAFT BOARD */}
       {subTab === 'board' && (
+        <div className="space-y-4">
+          <div
+            className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#131C2E] border border-slate-200 dark:border-slate-800"
+            role="tablist"
+            aria-label="Draft board view mode"
+          >
+            {(
+              [
+                { id: 'report', label: 'Draft Report Card' },
+                { id: 'picks', label: `Full Draft Board (${draftData.draftPicks.length})` },
+              ] as { id: DraftBoardSubMode; label: string }[]
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                role="tab"
+                aria-selected={boardSubMode === mode.id}
+                onClick={() => setBoardSubMode(mode.id)}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                  boardSubMode === mode.id
+                    ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
+          {boardSubMode === 'report' ? (
+            <DraftReportCard
+              season={season}
+              draftData={draftData}
+              pinnedManager={pinnedManager}
+              onSelectManager={onSelectManager}
+            />
+          ) : (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
@@ -1301,6 +1364,8 @@ export function DraftWaiversView({
             </div>
           </div>
         </section>
+          )}
+        </div>
       )}
     </div>
   );

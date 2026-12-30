@@ -9,6 +9,39 @@ export interface DraftPlayerInfo {
   p: PlayerPosition;
   /** Total FPL season points */
   pts: number;
+  /** Season goals scored */
+  g?: number;
+  /** Season assists */
+  a?: number;
+  /** Season clean sheets */
+  cs?: number;
+  /** Season expected goals */
+  xg?: number;
+  /** Season expected assists */
+  xa?: number;
+  /** Season expected goal involvements */
+  xgi?: number;
+  /** Season goals conceded */
+  gc?: number;
+  /** Season expected goals conceded */
+  xgc?: number;
+  /** Season minutes played */
+  min?: number;
+}
+
+export interface ManagerExpectedStats {
+  goals: number;
+  assists: number;
+  xg: number;
+  xa: number;
+  xgi: number;
+  defCs: number;
+  defXcs: number;
+  defGc: number;
+  defXgc: number;
+  attLuckPts: number;
+  defLuckPts: number;
+  totalLuckPts: number;
 }
 
 export interface ManagerSquadPlayer {
@@ -54,6 +87,7 @@ export interface ManagerDraftInsight {
   txPointsOut: number;
   txNetDiff: number;
   scoringBreakdown?: ScoringBreakdown;
+  expectedStats?: ManagerExpectedStats;
   mvp: { elementId: number; pointsForManager: number; starts: number } | null;
   squad: ManagerSquadPlayer[];
 }
