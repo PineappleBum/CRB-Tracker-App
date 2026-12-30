@@ -382,11 +382,50 @@ async function main() {
         added: String(t.added || ''),
       };
     })
-    .filter(Boolean)
-    .sort((a, b) => {
-      if (b.gw !== a.gw) return b.gw - a.gw;
-      return b.added.localeCompare(a.added) || b.id - a.id;
-    });
+    .filter(Boolean);
+
+  // Compute Pts In vs Pts Out for every approved transaction across its ownership window
+  const txPointsInByMgr = new Array(MANAGER_COLUMNS.length).fill(0);
+  const txPointsOutByMgr = new Array(MANAGER_COLUMNS.length).fill(0);
+
+  for (let colIndex = 0; colIndex < MANAGER_COLUMNS.length; colIndex++) {
+    const approvedForMgr = transactionLog
+      .filter((tx) => tx.colIndex === colIndex && tx.result === 'a')
+      .sort((a, b) => a.gw - b.gw || a.added.localeCompare(b.added) || a.id - b.id);
+
+    for (let i = 0; i < approvedForMgr.length; i++) {
+      const tx = approvedForMgr[i];
+      let endGw = latestSyncedGw;
+      for (let j = i + 1; j < approvedForMgr.length; j++) {
+        if (approvedForMgr[j].elementOut === tx.elementIn) {
+          endGw = Math.min(latestSyncedGw, approvedForMgr[j].gw - 1);
+          break;
+        }
+      }
+
+      let ptsIn = 0;
+      let ptsOut = 0;
+      if (tx.gw <= endGw) {
+        for (let g = tx.gw; g <= endGw; g++) {
+          const ptsMap = livePointsByGw.get(g);
+          if (!ptsMap) continue;
+          ptsIn += ptsMap.get(tx.elementIn) ?? 0;
+          ptsOut += ptsMap.get(tx.elementOut) ?? 0;
+        }
+      }
+
+      tx.ptsIn = ptsIn;
+      tx.ptsOut = ptsOut;
+      txPointsInByMgr[colIndex] += ptsIn;
+      txPointsOutByMgr[colIndex] += ptsOut;
+    }
+  }
+
+  // Sort transaction log newest first for UI display
+  transactionLog.sort((a, b) => {
+    if (b.gw !== a.gw) return b.gw - a.gw;
+    return b.added.localeCompare(a.added) || b.id - a.id;
+  });
 
   // Build per-manager insights (Draft vs Waiver points, Original Picks Retained, MVP, Current 15-man Squad)
   const managerInsights = MANAGER_COLUMNS.map((col, colIndex) => {
@@ -447,6 +486,9 @@ async function main() {
       draftPointsEarned,
       waiverPointsEarned,
       originalPicksRetained,
+      txPointsIn: txPointsInByMgr[colIndex],
+      txPointsOut: txPointsOutByMgr[colIndex],
+      txNetDiff: txPointsInByMgr[colIndex] - txPointsOutByMgr[colIndex],
       mvp,
       squad,
     };

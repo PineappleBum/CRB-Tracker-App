@@ -30,6 +30,9 @@ export interface ManagerDraftInsight {
   draftPointsEarned: number;
   waiverPointsEarned: number;
   originalPicksRetained: number;
+  txPointsIn: number;
+  txPointsOut: number;
+  txNetDiff: number;
   mvp: { elementId: number; pointsForManager: number; starts: number } | null;
   squad: ManagerSquadPlayer[];
 }
@@ -61,6 +64,8 @@ export interface DraftTransactionItem {
   kind: 'w' | 'f';
   result: 'a' | 'di' | 'do';
   added: string;
+  ptsIn?: number;
+  ptsOut?: number;
 }
 
 export interface SyncedFplDraftData {
