@@ -4,6 +4,8 @@ on:
   push:
     branches: ['main', 'master']
   schedule:
+    # Daily morning catch-up at 8:00am UTC (GMT) for overnight FPL auto-subs & bonus points
+    - cron: '0 8 * * *'
     # Mon–Fri at 10:00pm and 11:59pm UTC (GMT)
     - cron: '0 22 * * 1-5'
     - cron: '59 23 * * 1-5'
